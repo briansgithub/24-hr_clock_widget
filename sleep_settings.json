@@ -1,1 +1,1 @@
-{"excluded_dates": ["2026-04-20", "2026-05-03"], "explicit_dates": ["2026-05-03", "2026-04-20"], "model_params": {"bedtime_goal": 10.3, "tau_wake": 21.6, "tau_sleep": 2.2, "tau_inertia": 3.0, "debt_factor": 2.3, "circadian_offset": 16.0, "use_bathyphase": true}}
+{"excluded_dates": ["2026-04-20", "2026-05-03"], "explicit_dates": ["2026-05-03", "2026-04-20"], "model_params": {"bedtime_goal": 9.75, "tau_wake": 18.2, "tau_sleep": 4.2, "tau_inertia": 1.5, "debt_factor": 1.0, "circadian_offset": 12.0, "use_bathyphase": true}}
