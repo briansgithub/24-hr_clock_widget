@@ -27,16 +27,16 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Tiny element sketches that mirror ClockRenderer colors (no full dial except SmallTopRight). */
-private val FaceWhite = Color.White
-private val FaceBlack = Color.Black
-private val NightSlate = Color(0xFF2C3E50)
-private val SleepPurple = Color(0xFF6A5ACD)
-private val SleepNap = Color(0xFF8A7AED)
+private val FaceWhite = Color(0xFFF3EFE7)
+private val FaceBlack = Color(0xFF475268)
+private val NightSlate = Color(0xFF111A2E)
+private val SleepPurple = Color(0xFF544CE0)
+private val SleepNap = Color(0xFF8378F0)
 private val HandAmber = Color(0xFFFF9F1C)
 private val SunGold = Color(0xFFFFD700)
 private val SunOrange = Color(0xFFFFA500)
-private val MoonLit = Color(0xFFE0E0E0)
-private val MoonShadow = Color(0xFF444444)
+private val MoonLit = Color(0xFFEEF2F7)
+private val MoonShadow = Color(0xFF1C2436)
 /** Energy curve endpoints from ClockRenderer.interpolateEnergyColor (v=0 / v=1). */
 private val EnergyMin = Color(0xFF00D2FF)
 private val EnergyMax = Color(0xFFFF4B2B)
@@ -188,31 +188,31 @@ fun GlyphCalendarEvents(modifier: Modifier = Modifier) {
         val topLeft = Offset(c.x - arcR, c.y - arcR)
         val arcSize = Size(arcR * 2, arcR * 2)
         drawArc(
-            color = Color(0xFF4A90D9),
+            color = Color(0xFF4D96FF),
             startAngle = hourToCanvasDegrees(9.0),
             sweepAngle = 45f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Butt)
+            style = Stroke(stroke, cap = StrokeCap.Round)
         )
         drawArc(
-            color = Color(0xFFE57373),
+            color = Color(0xFFFF6B6B),
             startAngle = hourToCanvasDegrees(14.0),
             sweepAngle = 30f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Butt)
+            style = Stroke(stroke, cap = StrokeCap.Round)
         )
         drawArc(
-            color = Color(0xFF66BB6A),
+            color = Color(0xFF2EC4B6),
             startAngle = hourToCanvasDegrees(18.0),
             sweepAngle = 50f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Butt)
+            style = Stroke(stroke, cap = StrokeCap.Round)
         )
     }
 }
@@ -392,7 +392,7 @@ fun GlyphGrogginess(modifier: Modifier = Modifier) {
         val start = hourToCanvasDegrees(6.0)
         val sweep = (1.5 * 15.0 + 0.5).toFloat()
         drawArc(
-            color = Color(0xFF555555),
+            color = Color(0xCC4B5578),
             startAngle = start,
             sweepAngle = sweep * 0.45f,
             useCenter = true,
@@ -400,7 +400,7 @@ fun GlyphGrogginess(modifier: Modifier = Modifier) {
             size = Size(r * 2, r * 2)
         )
         drawArc(
-            color = Color(0xFFAAAAAA),
+            color = Color(0x887282A6),
             startAngle = start + sweep * 0.4f,
             sweepAngle = sweep * 0.35f,
             useCenter = true,
@@ -408,7 +408,7 @@ fun GlyphGrogginess(modifier: Modifier = Modifier) {
             size = Size(r * 2, r * 2)
         )
         drawArc(
-            color = Color(0xFFEEEEEE),
+            color = Color(0x4494A3B8),
             startAngle = start + sweep * 0.7f,
             sweepAngle = sweep * 0.3f,
             useCenter = true,
@@ -423,29 +423,29 @@ fun GlyphWindDown(modifier: Modifier = Modifier) {
     Canvas(modifier.size(40.dp)) {
         val r = min(size.width, size.height) / 2f - 1f
         val c = Offset(size.width / 2f, size.height / 2f)
-        // ~8:00 PM (20:00) start — same dark→light gray as grogginess
+        // ~8:00 PM (20:00) start — translucent indigo dusk fade into sleep
         val start = hourToCanvasDegrees(20.0)
         val sweep = (1.5 * 15.0 + 0.5).toFloat()
         drawArc(
-            color = Color(0xFF555555),
+            color = Color(0x444F46A8),
             startAngle = start,
-            sweepAngle = sweep * 0.45f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
-        drawArc(
-            color = Color(0xFFAAAAAA),
-            startAngle = start + sweep * 0.4f,
             sweepAngle = sweep * 0.35f,
             useCenter = true,
             topLeft = Offset(c.x - r, c.y - r),
             size = Size(r * 2, r * 2)
         )
         drawArc(
-            color = Color(0xFFEEEEEE),
-            startAngle = start + sweep * 0.7f,
-            sweepAngle = sweep * 0.3f,
+            color = Color(0x884F46A8),
+            startAngle = start + sweep * 0.3f,
+            sweepAngle = sweep * 0.35f,
+            useCenter = true,
+            topLeft = Offset(c.x - r, c.y - r),
+            size = Size(r * 2, r * 2)
+        )
+        drawArc(
+            color = Color(0xCC463EB0),
+            startAngle = start + sweep * 0.6f,
+            sweepAngle = sweep * 0.4f,
             useCenter = true,
             topLeft = Offset(c.x - r, c.y - r),
             size = Size(r * 2, r * 2)
