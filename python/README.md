@@ -77,7 +77,7 @@ The energy curve is powered by a research-backed **Two-Process Model of Alertnes
 - **Bedtime Goal**: Your target time spent in bed each night. 
     - *Effect*: Higher values increase your daily 'Sleep Need'. If your goal is 10h and your efficiency is 90%, your need is 9h. Increasing this makes your energy curve sink more when you sleep less than your goal.
 - **Circadian Offset**: Number of hours after wake when your primary circadian alerting signal reaches its peak.
-    - *Effect*: Default is **13.0h** (assuming 2h pre-wake nadir + 15h offset). Increasing this shifts your "Evening Peak" later in the day.
+    - *Effect*: Default is **12.0h**. Increasing this shifts your "Evening Peak" later in the day.
 - **Use Bathyphase HR**: Anchors the model to your actual physiological trough using a high-precision parabolic fit.
     - *Effect*: When enabled, the widget uses your sub-hour precise HR minimum to anchor your circadian peaks and dips.
 - **Homeostatic Tau (Awake)**: The time constant for sleep pressure accumulation while awake.
@@ -89,7 +89,7 @@ The energy curve is powered by a research-backed **Two-Process Model of Alertnes
 - **Debt Sensitivity**: A multiplier for the penalty applied by accumulated sleep debt over the last 14 days.
     - *Effect*: Default is **1.0**. Increasing this makes the visual impact of chronic sleep restriction much more severe.
 
-*Note: You can use the **Reset** button in the Sleep Model window to return all parameters to their research-standard defaults.*
+*Note: You can use the **Reset** button in the Sleep Model window to restore its defaults.*
 
 ## Smart Sync & Caching
 The application is designed to be highly responsive while minimizing API usage:
