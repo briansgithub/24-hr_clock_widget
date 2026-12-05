@@ -1,18 +1,14 @@
 # Android app icon
 
-`app_icon.svg` is the approved five-wave circadian helix design used by the Android launcher. Keep it as the editable source of truth.
+The editable source for the Meridian Observatory launcher icon is `app_icon.svg`.
 
-To regenerate platform assets:
+To regenerate the Android color assets:
 
 ```sh
 python -m pip install Pillow resvg-py
 python scripts/generate_app_icons.py
 ```
 
-These are asset-generation dependencies only. The Android app does not render SVG at runtime.
+The generator renders separate adaptive background and foreground layers to preserve the SVG gradients. It also renders square and round PNGs for each Android density. Android supplies the adaptive mask, and the app provides a separate vector for themed launchers.
 
-Android uses a vector foreground, slate background, and separate monochrome vector for themed launchers. Foreground artwork is inset for adaptive-icon cropping. Density-specific square and round PNGs are also generated.
-
-Android framing centers the gray disc at the exact center of the icon and enlarges the design by 19%. The sun and moon remain inside the adaptive safe circle, with about 4.5% of the visible icon width as edge padding. This framing is applied by the generator; the editable source artwork is unchanged.
-
-The Python widget retains its original dynamically drawn tray and window icon.
+The Python widget draws its own tray and window icon.
