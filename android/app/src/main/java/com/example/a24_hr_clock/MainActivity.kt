@@ -429,7 +429,7 @@ fun MainScreen(
     LaunchedEffect(lifecycleOwner, isLoggedIn, calendarSettings.enabledIds) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
-                val loc = locationManager.getLastKnownLocation() ?: locationManager.getCurrentLocation()
+                val loc = locationManager.getCurrentLocation() ?: locationManager.getLastKnownLocation()
                 if (loc != null) {
                     deviceLatitude = loc.first
                     deviceLongitude = loc.second
