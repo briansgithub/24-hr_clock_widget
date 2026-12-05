@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.service.wallpaper.WallpaperService
@@ -17,6 +18,8 @@ import java.util.*
 
 private const val TAG = "ClockWallpaper"
 private const val ZOOM_IDLE = 0.01f
+/** Minimum gap between routine location fixes; time-zone changes bypass it. */
+private const val LOCATION_REFRESH_MS = 15 * 60 * 1000L
 
 private data class DataSnapshot(
     val settings: ClockSettings,
@@ -38,6 +41,9 @@ class ClockWallpaperService : WallpaperService() {
         private lateinit var fitbitManager: FitbitManager
         private lateinit var celestialManager: CelestialManager
         private lateinit var settingsManager: SettingsManager
+        private lateinit var locationManager: LocationManager
+        private var locationJob: Job? = null
+        private var lastLocationAttempt = 0L
 
         private var renderJob: Job? = null
         private var dataUpdateJob: Job? = null
@@ -62,6 +68,16 @@ class ClockWallpaperService : WallpaperService() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 Log.d(TAG, "Lock state broadcast received: ${intent?.action}")
                 updateLockState()
+            }
+        }
+
+        // Travel changes the zone without opening the app, so refetch the location and recompute sun times.
+        private val timeChangeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                Log.d(TAG, "Time broadcast received: ${intent?.action}")
+                updateCelestialData()
+                drawFrame()
+                refreshDeviceLocation(force = intent?.action == Intent.ACTION_TIMEZONE_CHANGED)
             }
         }
 
@@ -100,6 +116,7 @@ class ClockWallpaperService : WallpaperService() {
             fitbitManager = FitbitManager(applicationContext)
             settingsManager = SettingsManager(applicationContext)
             celestialManager = CelestialManager(40.7128, -74.0060)
+            locationManager = LocationManager(applicationContext)
             renderer.ensureMapBitmap(applicationContext.resources)
 
             updateLockState()
@@ -127,6 +144,14 @@ class ClockWallpaperService : WallpaperService() {
                 addAction(Intent.ACTION_USER_PRESENT)
             }
             registerReceiver(lockStateReceiver, lockFilter)
+
+            val timeFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            }
+            registerReceiver(timeChangeReceiver, timeFilter)
+            refreshDeviceLocation(force = true)
             notifyColorsChanged()
         }
 
@@ -209,6 +234,31 @@ class ClockWallpaperService : WallpaperService() {
             }
         }
 
+        /**
+         * Fetches the device location and saves it; [observeStoredLocation] then rebuilds the
+         * celestial data. Previously only MainActivity saved a location, so the wallpaper kept
+         * a stale one until the app was opened.
+         */
+        private fun refreshDeviceLocation(force: Boolean = false) {
+            if (isPreview || locationJob?.isActive == true) return
+            val now = System.currentTimeMillis()
+            if (!force && now - lastLocationAttempt < LOCATION_REFRESH_MS) return
+            val granted = listOf(
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                android.Manifest.permission.ACCESS_FINE_LOCATION
+            ).any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            if (!granted) return
+            lastLocationAttempt = now
+            locationJob = scope.launch {
+                val loc = locationManager.getCurrentLocation() ?: locationManager.getLastKnownLocation()
+                if (loc == null) {
+                    Log.w(TAG, "Location refresh returned no fix")
+                    return@launch
+                }
+                settingsManager.saveLocation(loc.first, loc.second)
+            }
+        }
+
         private fun observeAllData() {
             settingsJob?.cancel()
             settingsJob = scope.launch {
@@ -256,6 +306,7 @@ class ClockWallpaperService : WallpaperService() {
             if (visible) {
                 updateLockState()
                 if (!isPreview) DailyClearScheduler.launchCatchUp(applicationContext)
+                refreshDeviceLocation()
                 if (zoomSettled) startRendering()
             } else {
                 touchedTask = null
@@ -389,6 +440,10 @@ class ClockWallpaperService : WallpaperService() {
             }
             try {
                 unregisterReceiver(lockStateReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+            try {
+                unregisterReceiver(timeChangeReceiver)
             } catch (_: IllegalArgumentException) {
             }
             super.onDestroy()
