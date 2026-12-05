@@ -26,3 +26,7 @@ Use the least context, planning, and validation that can complete the task relia
 - Close work from the primary/default checkout: verify the merge is reachable, archive the handoff, then remove the sibling worktree and use `git branch -d`; delete the remote branch only after authorization. Stop on dirty/unmerged work; never force-delete or overwrite another agent's work.
 - Update a handoff once only when durable objective, scope, decisions, blockers, risks, meaningful validation, or next action changed—not for read-only, routine, no-op, or context-neutral work. Update the index only for branch inventory/role/order; append history only for milestones.
 - Run `python scripts/validate_handoffs.py --quiet` after structural handoff changes and when configured for PRs. Follow `MASTER_HANDOFF.md` for destructive/branch-closing operations; never delete branch documentation.
+
+## Launcher icon
+
+Preserve the Meridian Observatory launcher icon, including its adaptive, themed, round, and legacy resources. Change it only when Brian explicitly requests a launcher icon change. Clock-face artwork requests apply to the renderer.
