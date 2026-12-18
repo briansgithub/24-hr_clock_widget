@@ -11,4 +11,4 @@ python scripts/generate_app_icons.py
 
 The generator renders separate adaptive background and foreground layers to preserve the SVG gradients. It also renders square and round PNGs for each Android density. Android supplies the adaptive mask, and the app provides a separate vector for themed launchers.
 
-The Python widget draws its own tray and window icon.
+The Python widget uses the generated `app_icon.png` and `app_icon.ico` assets for its tray and window/taskbar icon (falling back to a dynamically drawn icon if missing).

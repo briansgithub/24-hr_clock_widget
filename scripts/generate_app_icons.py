@@ -64,8 +64,13 @@ def main() -> None:
             artwork.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
                 RES / f"mipmap-{density}" / f"{name}.png"
             )
+        if not round_icon:
+            assets = ROOT / "assets"
+            artwork.resize((256, 256), Image.Resampling.LANCZOS).save(assets / "app_icon.png")
+            ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+            artwork.save(assets / "app_icon.ico", format="ICO", sizes=ico_sizes)
 
-    print("Generated Android adaptive layers and density-specific launcher icons.")
+    print("Generated Android adaptive layers, density-specific launcher icons, and desktop PNG/ICO assets.")
 
 
 if __name__ == "__main__":
