@@ -3032,36 +3032,29 @@ class ClockWidget:
         )
        
         now = datetime.datetime.now()
-        assets_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets"))
-        icon_png_path = os.path.join(assets_dir, "app_icon.png")
-        icon_ico_path = os.path.join(assets_dir, "app_icon.ico")
-        img = None
-        self._using_static_icon = False
-        if os.path.isfile(icon_png_path):
-            try:
-                from PIL import Image
-                with Image.open(icon_png_path) as loaded_icon:
-                    img = loaded_icon.convert("RGBA")
-                self._using_static_icon = True
-            except Exception:
-                img = None
-        if img is None:
-            img = self.create_tray_image(now)
+        img = self.create_tray_image(now)
        
         self.tray_icon = pystray.Icon("ClockWidget", img, "24h Clock", self.tray_menu)
         self.tray_icon.action = on_toggle
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
        
         try:
-            self.tk_icon = ImageTk.PhotoImage(img)
-            self.root.iconphoto(True, self.tk_icon)
+            assets_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+            ico_path = os.path.join(assets_dir, "app_icon.ico")
+            if os.name == "nt" and os.path.exists(ico_path):
+                self.root.iconbitmap(default=ico_path)
+            else:
+                png_path = os.path.join(
+                    os.path.dirname(assets_dir),
+                    "android", "app", "src", "main", "res", "mipmap-xxxhdpi", "ic_launcher.png",
+                )
+                if os.path.exists(png_path):
+                    self.tk_icon = ImageTk.PhotoImage(Image.open(png_path))
+                else:
+                    self.tk_icon = ImageTk.PhotoImage(img)
+                self.root.iconphoto(True, self.tk_icon)
         except Exception:
             pass
-        if os.name == "nt" and os.path.isfile(icon_ico_path):
-            try:
-                self.root.iconbitmap(default=icon_ico_path)
-            except Exception:
-                pass
 
     def on_resize(self, event):
         if event.widget == self.canvas:
@@ -3114,7 +3107,7 @@ class ClockWidget:
             
         if not hasattr(self, 'last_tray_update'):
             self.last_tray_update = -1
-        if not getattr(self, '_using_static_icon', False) and now.minute % 5 == 0 and self.last_tray_update != now.minute:
+        if now.minute % 5 == 0 and self.last_tray_update != now.minute:
             self.last_tray_update = now.minute
             img = self.create_tray_image(now)
             if hasattr(self, 'tray_icon') and self.tray_icon is not None:
@@ -4350,7 +4343,7 @@ if __name__ == "__main__":
     if os.name == "nt":
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("24hrClockWidget.Desktop")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ClockWidget.24Hr")
         except Exception:
             pass
     root = tk.Tk()
