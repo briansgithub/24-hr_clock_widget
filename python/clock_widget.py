@@ -121,6 +121,8 @@ class ClockWidget:
         self._launch_started = time.perf_counter()
         self.root = root
         self.root.title("24h Clock")
+        self._app_icon_applied = False
+        self._apply_app_icon()
         self._control_widgets = []
        
         window_width = 240
@@ -3038,23 +3040,42 @@ class ClockWidget:
         self.tray_icon.action = on_toggle
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
        
-        try:
-            assets_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
-            ico_path = os.path.join(assets_dir, "app_icon.ico")
-            if os.name == "nt" and os.path.exists(ico_path):
-                self.root.iconbitmap(default=ico_path)
-            else:
-                png_path = os.path.join(
-                    os.path.dirname(assets_dir),
-                    "android", "app", "src", "main", "res", "mipmap-xxxhdpi", "ic_launcher.png",
-                )
-                if os.path.exists(png_path):
-                    self.tk_icon = ImageTk.PhotoImage(Image.open(png_path))
-                else:
-                    self.tk_icon = ImageTk.PhotoImage(img)
+        if not self._app_icon_applied:
+            try:
+                self.tk_icon = ImageTk.PhotoImage(img)
                 self.root.iconphoto(True, self.tk_icon)
-        except Exception:
-            pass
+            except Exception:
+                pass
+
+    def _apply_app_icon(self):
+        """Apply the Meridian Observatory Android icon as the default PC application/taskbar icon."""
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        ico_path = os.path.join(repo_root, "assets", "app_icon.ico")
+        if os.name == "nt" and os.path.isfile(ico_path):
+            try:
+                self.root.iconbitmap(default=ico_path)
+                self._app_icon_applied = True
+                return
+            except Exception:
+                pass
+
+        for png_path in (
+            os.path.join(repo_root, "assets", "app_icon.png"),
+            os.path.join(
+                repo_root,
+                "android", "app", "src", "main", "res", "mipmap-xxxhdpi", "ic_launcher.png",
+            ),
+        ):
+            if os.path.isfile(png_path):
+                try:
+                    from PIL import Image, ImageTk
+                    with Image.open(png_path) as loaded_icon:
+                        self.tk_icon = ImageTk.PhotoImage(loaded_icon.convert("RGBA"))
+                    self.root.iconphoto(True, self.tk_icon)
+                    self._app_icon_applied = True
+                    return
+                except Exception:
+                    pass
 
     def on_resize(self, event):
         if event.widget == self.canvas:
