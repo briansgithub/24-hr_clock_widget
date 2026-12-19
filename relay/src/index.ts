@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
 import { informationPage } from './privacy';
 import { GoogleHealthError, googleWebhook, googleIdentity, googleSubscriptionHealth } from './google-health';
+import { handleEventsSync } from './events-sync';
 
 export interface Env {
   DB: D1Database; EVENTS: Queue<Invalidation>;
@@ -11,6 +12,7 @@ export interface Env {
   FCM_SERVICE_ACCOUNT: string;
   GOOGLE_WEBHOOK_AUTH?: string; GOOGLE_ALLOWED_ACCOUNT?: string;
   GOOGLE_SUBSCRIBER_NAME?: string; GOOGLE_SUBSCRIBER_READER?: string;
+  EVENTS_SYNC_TOKEN?: string;
 }
 export interface Invalidation { revision: string; receivedAt: number; account: string; provider?: 'fitbit' | 'google_health'; type: 'sleep_invalidated' | 'registration_refresh' }
 interface Device { uid: string; account_id: string; fcm_token: string }
@@ -185,6 +187,7 @@ export default {
       if (request.method === 'GET') { const page = informationPage(path); if (page) return page; }
       if (path === '/google-health/webhook') return await googleWebhook(request, env);
       if (path === '/fitbit/webhook') return await webhook(request, env);
+      if (path === '/v1/events/snapshot') return await handleEventsSync(request, env);
       if (path === '/health' && request.method === 'GET') return reply({ service: 'clock-sleep-relay' });
       if (path !== '/devices' && path !== '/status') return reply({ error: 'not_found' }, 404);
       const uid = await firebaseUid(request, env);

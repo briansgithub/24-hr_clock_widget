@@ -60,6 +60,7 @@ android {
         buildConfigField("String", "FITBIT_CLIENT_SECRET", "\"$fitbitClientSecret\"")
         buildConfigField("String", "HEALTH_LEGACY_ACCOUNT", "\"${localProperties.getProperty("HEALTH_LEGACY_ACCOUNT", "")}\"")
         buildConfigField("String", "SLEEP_RELAY_URL", "\"${localProperties.getProperty("SLEEP_RELAY_URL", "")}\"")
+        buildConfigField("String", "EVENTS_SYNC_TOKEN", "\"${localProperties.getProperty("EVENTS_SYNC_TOKEN", "")}\"")
         resValue("string", "google_app_id", localProperties.getProperty("FIREBASE_APP_ID", ""))
         resValue("string", "google_api_key", localProperties.getProperty("FIREBASE_API_KEY", ""))
         resValue("string", "gcm_defaultSenderId", localProperties.getProperty("FIREBASE_SENDER_ID", ""))
@@ -75,6 +76,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

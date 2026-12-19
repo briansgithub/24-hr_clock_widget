@@ -107,6 +107,7 @@ class ClockWallpaperService : WallpaperService() {
             observeAllData()
             observeStoredLocation()
             SharedCalendarFeed.ensureStarted(applicationContext)
+            EventsSyncPublisher.get(applicationContext).ensureStarted(applicationContext)
             scope.launch {
                 SharedCalendarFeed.eventsFlow.collect { events ->
                     calendarEvents = events

@@ -138,7 +138,7 @@ class FitbitHttpClient(
       catch (_: IOException) { throw FitbitRequestException(SyncError.NETWORK) }
 }
 
-internal suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
+suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) { if (!continuation.isCancelled) continuation.resumeWithException(e) }

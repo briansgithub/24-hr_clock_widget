@@ -1,0 +1,3 @@
+# History: `feature/desktop-compose-event-sync`
+
+- `2026-12-18`: Created branch and isolated worktree from local `main` (`6cf5371`). Implemented Cloudflare Worker `/v1/events/snapshot` sync (`0003_synced_events.sql`, `events-sync.ts`, 24/24 Vitest tests + `tsc` + `wrangler deploy --dry-run`), extracted `:shared` Kotlin JVM module (shared domain, circadian math, visual palette, and OkHttp relay client), implemented Android `EventsSyncPublisher` + opt-in Settings UI (`:app:testDebugUnitTest` 167/167 + `:app:assembleDebug`), and built the cross-platform Compose Multiplatform `:desktop` widget (`:desktop:compileKotlin` + `:desktop:test`).

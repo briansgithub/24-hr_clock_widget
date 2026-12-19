@@ -14,8 +14,11 @@ The project has been unified to use the latest sleep research and high-precision
 
 ## Repository Structure
 
--   **/android**: The Android application project (Kotlin/Compose).
--   **/python**: The Python desktop widget application.
+-   **/shared**: Shared pure-Kotlin JVM module containing circadian math, calendar windowing, planned tasks, visual palette constants, health API clients, and the Cloudflare relay sync client.
+-   **/android**: The Android application & Live Wallpaper project (Kotlin/Compose).
+-   **/desktop**: Cross-platform Compose Multiplatform Desktop widget (Windows, macOS, Linux) synchronized with Android's calendar events and planned tasks.
+-   **/relay**: Cloudflare Worker + D1 free-tier relay handling silent sleep invalidations and single-user event/task snapshot sync.
+-   **/python**: Legacy desktop widget and offline circadian model-fitting / analysis scripts.
 
 ---
 
@@ -47,6 +50,14 @@ You need to register a "Personal" application on [dev.fitbit.com](https://dev.fi
 -   Create a "Desktop Application" client ID in the [Google Cloud Console](https://console.cloud.google.com/).
 -   Download the JSON and save it as `python/credentials.json` (see `python/credentials.json.example`).
 
+### 3. Pixel 9 Pro → Desktop Event & Task Sync (Optional)
+-   Deploy the Cloudflare Worker in `relay/` (free tier):
+    1.  Apply D1 migrations: `npx wrangler d1 migrations apply clock-sleep-relay --remote`
+    2.  Generate a random token and store it as a Worker secret: `npx wrangler secret put EVENTS_SYNC_TOKEN`
+    3.  Deploy: `npm run deploy`
+-   Add `SLEEP_RELAY_URL` and `EVENTS_SYNC_TOKEN` to `local.properties` and rebuild the Android app.
+-   On your Pixel 9 Pro, open **Settings → Display → PC Event Sync** and enable **Sync calendar & tasks to PC**.
+
 ---
 
 ## Local Setup
@@ -56,7 +67,13 @@ You need to register a "Personal" application on [dev.fitbit.com](https://dev.fi
 2.  Ensure your `local.properties` is populated (as shown above).
 3.  Build and deploy to your device.
 
-### Python Widget
+### Compose Desktop Widget (Windows / macOS / Linux)
+1.  Ensure JDK 17 is configured (`JAVA_HOME`).
+2.  Run the desktop widget: `./gradlew :desktop:run` (Windows: `.\gradlew.bat :desktop:run`).
+3.  Open **Settings → Sync** (or seed automatically from `local.properties`) and enter your Relay URL + `EVENTS_SYNC_TOKEN`.
+4.  To build a native installer: `./gradlew :desktop:packageExe` (or `:desktop:packageDmg` / `:desktop:packageDeb`).
+
+### Legacy Python Widget & Research Scripts
 1.  Navigate to the `python/` directory.
 2.  Install dependencies: `pip install -r requirements.txt`.
 3.  Ensure `fitbit_config.json` (and optionally `credentials.json`) are present in the `python/` folder.
