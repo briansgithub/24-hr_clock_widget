@@ -1,9 +1,11 @@
 package com.example.a24_hr_clock.desktop
 
+import com.example.a24_hr_clock.logic.AwakePeriod
 import com.example.a24_hr_clock.logic.EnergyCalculator
 import com.example.a24_hr_clock.logic.ModelSettings
 import com.example.a24_hr_clock.logic.SleepLog
 import com.example.a24_hr_clock.logic.SleepLogEntry
+import com.example.a24_hr_clock.logic.StageSeg
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,13 +102,28 @@ class DesktopHealthManager {
             val minutesAsleep = obj["minutesAsleep"]?.jsonPrimitive?.intOrNull ?: 0
             val timeInBed = obj["timeInBed"]?.jsonPrimitive?.intOrNull ?: minutesAsleep
             val isMain = obj["isMainSleep"]?.jsonPrimitive?.booleanOrNull ?: true
+            val awakePeriods = (obj["awakePeriods"] as? JsonArray)?.mapNotNull { item ->
+                val aObj = item as? JsonObject ?: return@mapNotNull null
+                val o = aObj["o"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                val d = aObj["d"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                AwakePeriod(o, d)
+            }?.takeIf { it.isNotEmpty() }
+            val stages = (obj["stages"] as? JsonArray)?.mapNotNull { item ->
+                val sObj = item as? JsonObject ?: return@mapNotNull null
+                val o = sObj["o"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                val d = sObj["d"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                val s = sObj["s"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                StageSeg(o, d, s)
+            }?.takeIf { it.isNotEmpty() }
             SleepLogEntry(
                 dateOfSleep = date,
                 startTime = start,
                 endTime = end,
                 minutesAsleep = minutesAsleep,
                 timeInBed = timeInBed,
-                isMainSleep = isMain
+                isMainSleep = isMain,
+                awakePeriods = awakePeriods,
+                stages = stages
             )
         }.sortedByDescending { it.dateOfSleep }
         return logs to bathy

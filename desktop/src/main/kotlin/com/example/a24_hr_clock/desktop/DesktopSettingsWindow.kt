@@ -115,6 +115,7 @@ private fun DisplayTab(
     ToggleRow("Show Sun & Moon", cs.showSunMoon) { updateClock { c -> c.copy(showSunMoon = it) } }
     ToggleRow("Show Hour Numbers", cs.showNumbers) { updateClock { c -> c.copy(showNumbers = it) } }
     ToggleRow("Show Sleep Arcs", cs.showSleep) { updateClock { c -> c.copy(showSleep = it) } }
+    ToggleRow("Show Sleep Stage Curve", cs.showSleepStages) { updateClock { c -> c.copy(showSleepStages = it) } }
     ToggleRow("Total Time in Bed (vs. Actual Sleep)", cs.showTotalBedtime) { updateClock { c -> c.copy(showTotalBedtime = it) } }
     ToggleRow("Show Energy Curve", cs.showEnergy) { updateClock { c -> c.copy(showEnergy = it) } }
     ToggleRow("Show Energy % at Hand Tip", cs.showEnergyPct) { updateClock { c -> c.copy(showEnergyPct = it) } }

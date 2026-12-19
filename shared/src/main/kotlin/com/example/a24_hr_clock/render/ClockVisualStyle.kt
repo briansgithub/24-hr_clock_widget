@@ -10,9 +10,11 @@ object ClockVisualStyle {
     const val DIAL_DAY_MID: Int = 0xFFEFECE4.toInt()
     const val DIAL_DAY_OUTER: Int = 0xFFDFDBD0.toInt()
 
-    // Night shading & twilight horizon
+    // Night shading & twilight horizon (matching Android ClockRenderer.drawNightShading)
+    const val NIGHT_INNER: Int = 0xFF1D2A42.toInt()
+    const val NIGHT_MID: Int = 0xFF111A2E.toInt()
+    const val NIGHT_DEEP: Int = 0xFF0A101E.toInt()
     const val NIGHT_FILL: Int = 0xFF11192B.toInt()
-    const val NIGHT_DEEP: Int = 0xFF0B1120.toInt()
     const val HORIZON_GLOW: Int = 0x4DFFBA69
     const val TWILIGHT_DUSK: Int = 0x48E88C55
 
@@ -24,9 +26,13 @@ object ClockVisualStyle {
     const val TICK_DAY: Int = 0xFF1E2430.toInt()
     const val TICK_NIGHT: Int = 0xFFD8E0EC.toInt()
 
-    // Sleep, grogginess, wind-down, awake markers
-    const val SLEEP_INNER: Int = 0xAA3A2E6F.toInt()
-    const val SLEEP_OUTER: Int = 0xE6251D4A.toInt()
+    // Sleep wedges (matching Android ClockRenderer.drawSleepArcs vibrant indigo-violet gradient)
+    const val SLEEP_MAIN_INNER: Int = 0xFF3B3486.toInt()
+    const val SLEEP_MAIN_MID: Int = 0xFF544CE0.toInt()
+    const val SLEEP_MAIN_OUTER: Int = 0xFF6D66F2.toInt()
+    const val SLEEP_NAP_INNER: Int = 0xFF5548B8.toInt()
+    const val SLEEP_NAP_MID: Int = 0xFF776BE8.toInt()
+    const val SLEEP_NAP_OUTER: Int = 0xFF9288F8.toInt()
     const val SLEEP_RIM_HIGHLIGHT: Int = 0x4DC4B5FD
     const val AWAKE_MARKER: Int = 0xFFFF453A.toInt()
     const val AWAKE_MARKER_BACKING: Int = 0xAA0A0E17.toInt()
@@ -36,6 +42,8 @@ object ClockVisualStyle {
     // Clock hand & celestial indicators
     const val HAND_FILL: Int = 0xFFFF9F1C.toInt()
     const val HAND_SHADOW: Int = 0x48000000
+    const val ORBIT_TRACK: Int = 0x1CFFFFFF
+    const val SUN_HIGHLIGHT: Int = 0xFFFFF8D2.toInt()
     const val SUN_FILL: Int = 0xFFFFD700.toInt()
     const val SUN_OUTLINE: Int = 0xFFFFA500.toInt()
     const val MOON_LIT: Int = 0xFFEEF2F7.toInt()
@@ -43,10 +51,14 @@ object ClockVisualStyle {
     const val MOON_RIM: Int = 0x4564748B
     const val SOLAR_RIM: Int = 0x5594A3B8
 
-    // Phase markers
-    const val BATHYPHASE_COLOR: Int = 0xFF38BDF8.toInt()
-    const val ACROPHASE_COLOR: Int = 0xFFF59E0B.toInt()
-    const val MANUAL_WAKE_COLOR: Int = 0xFF10B981.toInt()
+    // Phase markers (exact match with Android ClockRenderer: Cyan 0.0 for Bathyphase, Red-Orange 1.0 for Acrophase)
+    const val BATHYPHASE_COLOR: Int = 0xFF00D2FF.toInt()
+    const val ACROPHASE_COLOR: Int = 0xFFFF4B2B.toInt()
+    const val PHASE_OUTLINE: Int = 0xCC0A101E.toInt()
+
+    // Manual wake GMT bezel index marker (matching Android ClockRenderer.drawWakeIndicator)
+    const val WAKE_TICK_COLLAR: Int = 0xDD0A0E17.toInt()
+    const val WAKE_TICK_CORE: Int = 0xFFF8FAFC.toInt()
 
     // Calendar event arcs (exact match with Android ClockRenderer.kt)
     const val EVENT_OUTLINE: Int = 0x660A101E
@@ -76,24 +88,66 @@ object ClockVisualStyle {
     // Energy curve backing
     const val ENERGY_BACKING: Int = 0x520A101E
 
-    /** Map normalized energy (0.0..1.0) to ARGB color matching Android ClockRenderer.interpolateEnergyColor. */
+    /**
+     * Map energy (0.0..1.0) to ARGB matching Android ClockRenderer.interpolateEnergyColor 1:1:
+     * 0.0 -> Cyan (#00D2FF), 1.0 -> Vivid Red-Orange (#FF4B2B).
+     */
     fun interpolateEnergyColor(energy: Double): Int {
-        val e = energy.coerceIn(0.0, 1.0)
-        val r: Int
-        val g: Int
-        val b: Int
-        if (e < 0.5) {
-            val t = e * 2.0
-            r = (239 + (245 - 239) * t).toInt()
-            g = (68 + (158 - 68) * t).toInt()
-            b = (68 + (11 - 68) * t).toInt()
-        } else {
-            val t = (e - 0.5) * 2.0
-            r = (245 + (34 - 245) * t).toInt()
-            g = (158 + (211 - 158) * t).toInt()
-            b = (11 + (238 - 11) * t).toInt()
-        }
+        val v = energy.coerceIn(0.0, 1.0)
+        val r = (0 * (1.0 - v) + 255 * v).toInt()
+        val g = (210 * (1.0 - v) + 75 * v).toInt()
+        val b = (255 * (1.0 - v) + 43 * v).toInt()
         return (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+    }
+
+    /** Deep indigo, light blue, REM violet, wake red along sleep-stage radii (0.30..0.85). */
+    fun stageColor(fraction: Double): Int {
+        val stops = listOf(
+            0.30 to 0xFF3F51B5.toInt(),
+            0.50 to 0xFF4FC3F7.toInt(),
+            0.65 to 0xFFBA68C8.toInt(),
+            0.85 to 0xFFFF5252.toInt()
+        )
+        val f = fraction.coerceIn(stops.first().first, stops.last().first)
+        for (i in 1 until stops.size) {
+            if (f <= stops[i].first) {
+                val t = ((f - stops[i - 1].first) / (stops[i].first - stops[i - 1].first)).coerceIn(0.0, 1.0)
+                return blendArgb(stops[i - 1].second, stops[i].second, t)
+            }
+        }
+        return stops.last().second
+    }
+
+    fun interpolateSunColor(elevation: Double): Int {
+        val darkestElev = -8.0
+        val g = if (elevation >= 0.0) {
+            val t = (elevation / 20.0).coerceIn(0.0, 1.0)
+            (69 * (1.0 - t) + 215 * t).toInt()
+        } else {
+            val ratio = ((elevation - darkestElev) / (0.0 - darkestElev)).coerceIn(0.0, 1.0)
+            (215 * (1.0 - ratio) + 69 * ratio).toInt()
+        }
+        return (0xFF shl 24) or (255 shl 16) or ((g and 0xFF) shl 8)
+    }
+
+    fun interpolateSunOutlineColor(elevation: Double): Int {
+        val darkestElev = -8.0
+        val g = if (elevation >= 0.0) {
+            val t = (elevation / 20.0).coerceIn(0.0, 1.0)
+            (40 * (1.0 - t) + 165 * t).toInt()
+        } else {
+            val ratio = ((elevation - darkestElev) / (0.0 - darkestElev)).coerceIn(0.0, 1.0)
+            (215 * (1.0 - ratio) + 40 * ratio).toInt()
+        }
+        return (0xFF shl 24) or (255 shl 16) or ((g and 0xFF) shl 8)
+    }
+
+    private fun blendArgb(from: Int, to: Int, t: Double): Int {
+        val a = (((from ushr 24) and 0xFF) * (1.0 - t) + ((to ushr 24) and 0xFF) * t).toInt()
+        val r = (((from ushr 16) and 0xFF) * (1.0 - t) + ((to ushr 16) and 0xFF) * t).toInt()
+        val g = (((from ushr 8) and 0xFF) * (1.0 - t) + ((to ushr 8) and 0xFF) * t).toInt()
+        val b = ((from and 0xFF) * (1.0 - t) + (to and 0xFF) * t).toInt()
+        return ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
     }
 
     /** Convert 24-hour clock hour (0.0 = bottom/midnight, 6.0 = left, 12.0 = top, 18.0 = right/0°) to canvas degrees. */

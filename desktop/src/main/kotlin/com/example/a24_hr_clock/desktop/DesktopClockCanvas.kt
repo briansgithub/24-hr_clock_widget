@@ -17,14 +17,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -45,10 +48,15 @@ import com.example.a24_hr_clock.logic.EnergyCalculator
 import com.example.a24_hr_clock.logic.ModelSettings
 import com.example.a24_hr_clock.logic.PlannedTask
 import com.example.a24_hr_clock.logic.SleepLogEntry
+import com.example.a24_hr_clock.logic.SleepModelContext
+import com.example.a24_hr_clock.logic.SleepStages
 import com.example.a24_hr_clock.render.ClockVisualStyle
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -106,20 +114,22 @@ fun DesktopClockCanvas(
         } else 0.92
     }
 
-    fun energyAtHour(hour: Double): Double {
-        val prediction = EnergyCalculator.predictEnergyFromSettings(
-            hClock = hour,
-            wakeHour = wakeHour,
-            sleepDebtHours = model.sleepDebt,
-            sleepDuration = sleepDurationHours,
-            bathyphaseHour = model.bathyphaseHour,
-            settings = model.modelSettings,
-            useBathyphase = model.modelSettings.useBathyphase,
-            sleepContext = sleepContext,
-            clamp = false,
-            sleepEfficiency = sleepEfficiency
-        )
-        return prediction.value ?: EnergyCalculator.getEnergyLevelFromSettings(
+    fun awakeEnergyAtHour(hour: Double): Double? {
+        if (sleepContext != null && sleepContext.available) {
+            return EnergyCalculator.predictEnergyFromSettings(
+                hClock = hour,
+                wakeHour = wakeHour,
+                sleepDebtHours = model.sleepDebt,
+                sleepDuration = sleepDurationHours,
+                bathyphaseHour = model.bathyphaseHour,
+                settings = model.modelSettings,
+                useBathyphase = model.modelSettings.useBathyphase,
+                sleepContext = sleepContext,
+                clamp = false,
+                sleepEfficiency = sleepEfficiency
+            ).value
+        }
+        return EnergyCalculator.getEnergyLevelFromSettings(
             hClock = hour,
             wakeHour = wakeHour,
             sleepDebtHours = model.sleepDebt,
@@ -177,8 +187,9 @@ fun DesktopClockCanvas(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val minDim = min(size.width, size.height)
-            val padding = max(14f, minDim * 0.08f)
-            val radius = (minDim / 2f - padding).coerceAtLeast(24f)
+            // Reserve space outside the dial bezel for the outer Sun & Moon celestial orbit
+            val outerMargin = if (model.clockSettings.showSunMoon) max(26f, minDim * 0.16f) else max(14f, minDim * 0.08f)
+            val radius = (minDim / 2f - outerMargin).coerceAtLeast(24f)
             val center = Offset(size.width / 2f, size.height / 2f)
             val dial = ClockDial(center.x, center.y, radius)
             lastDial = dial
@@ -216,14 +227,17 @@ fun DesktopClockCanvas(
                 style = Stroke(width = max(1f, radius * 0.004f))
             )
 
-            // 3. Sleep, grogginess, and wind-down wedges
+            // 3. Sleep wedges (vibrant Android indigo-violet gradient at 0.85R), grogginess, wind-down, & sleep stage curve
             if (settings.showSleep && activeSleep.isNotEmpty()) {
-                drawSleepWedges(center, radius, activeSleep, settings.showTotalBedtime)
+                drawSleepWedges(center, radius, activeSleep, model.modelSettings.includeNaps, settings.showTotalBedtime)
+            }
+            if (settings.showSleepStages && activeSleep.isNotEmpty()) {
+                drawSleepStageCurve(center, radius, activeSleep, model.modelSettings.includeNaps)
             }
             if (settings.showGrogginess && mainSleep != null) {
                 drawHourWedge(
                     center = center,
-                    radius = radius,
+                    radius = radius * 0.85f,
                     startHour = wakeHour,
                     durationHours = model.modelSettings.tauInertia,
                     color = Color(ClockVisualStyle.GROGGINESS_FILL)
@@ -234,7 +248,7 @@ fun DesktopClockCanvas(
                 if (sleepStart != null) {
                     drawHourWedge(
                         center = center,
-                        radius = radius,
+                        radius = radius * 0.85f,
                         startHour = (sleepStart - 1.5 + 24.0) % 24.0,
                         durationHours = 1.5,
                         color = Color(ClockVisualStyle.WIND_DOWN_FILL)
@@ -252,9 +266,9 @@ fun DesktopClockCanvas(
                 drawCalendarEvents(center, radius, model.calendarEvents, (hoverTarget as? DialHoverTarget.EventTarget)?.event)
             }
 
-            // 6. Energy Curve
+            // 6. Energy Curve (Cyan -> Red-Orange along awake segments matching Android ClockRenderer 1:1)
             if (settings.showEnergy) {
-                drawEnergyCurve(center, radius, settings.normalizeEnergy, ::energyAtHour)
+                drawEnergyCurve(center, radius, settings.normalizeEnergy, sleepContext, ::awakeEnergyAtHour)
             }
 
             // 7. Dial bezel, ticks, and optional hour numbers
@@ -267,20 +281,24 @@ fun DesktopClockCanvas(
                 textMeasurer = textMeasurer
             )
 
-            // 8. Phase indicators (manual wake, bathyphase, acrophase)
+            // 8. Manual wake GMT bezel index tick (NOT a triangle)
             if (settings.showManualWake) {
                 val manualH = parseManualHour(model.modelSettings.manualWakeTime)
-                drawPhaseTriangle(center, radius, manualH, Color(ClockVisualStyle.MANUAL_WAKE_COLOR))
-            }
-            if (settings.showBathyphase && model.bathyphaseHour != null) {
-                drawPhaseTriangle(center, radius, model.bathyphaseHour, Color(ClockVisualStyle.BATHYPHASE_COLOR))
-            }
-            if (settings.showAcrophase && settings.showEnergy) {
-                val acroHour = findAcrophaseHour(::energyAtHour)
-                drawPhaseTriangle(center, radius, acroHour, Color(ClockVisualStyle.ACROPHASE_COLOR))
+                drawWakeIndicator(center, radius, manualH)
             }
 
-            // 9. Sun & Moon markers
+            // 8.5 Only TWO inward phase triangles: Bathyphase (Cyan) and Acrophase (Red-Orange)
+            if (settings.showBathyphase && model.bathyphaseHour != null) {
+                drawPhaseMarker(center, radius, model.bathyphaseHour, Color(ClockVisualStyle.BATHYPHASE_COLOR))
+            }
+            if (settings.showAcrophase && settings.showEnergy) {
+                val acroHour = findAcrophaseHour(::awakeEnergyAtHour)
+                if (acroHour != null) {
+                    drawPhaseMarker(center, radius, acroHour, Color(ClockVisualStyle.ACROPHASE_COLOR))
+                }
+            }
+
+            // 9. Sun & Moon markers on outer celestial orbit (exact Android trigonometry & phase rendering)
             if (settings.showSunMoon) {
                 drawSunAndMoon(center, radius, model.sunMoon)
             }
@@ -294,7 +312,7 @@ fun DesktopClockCanvas(
                 val layout = textMeasurer.measure(
                     text = debtStr,
                     style = TextStyle(
-                        color = Color(0xFFDCE4F2),
+                        color = Color(0xFFF1F5F9),
                         fontSize = (radius * 0.11f).coerceIn(9f, 15f).sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -311,28 +329,31 @@ fun DesktopClockCanvas(
 
             // 12.5 Optional current energy % near hand tip
             if (settings.showEnergyPct && settings.showEnergy) {
-                val pct = (energyAtHour(currentHour).coerceIn(0.0, 1.0) * 100.0).roundToInt()
-                val rad = Math.toRadians(handAngleDeg.toDouble())
-                val tx = center.x + (radius * 0.68f * cos(rad)).toFloat()
-                val ty = center.y + (radius * 0.68f * sin(rad)).toFloat()
-                val layout = textMeasurer.measure(
-                    text = "$pct%",
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = (radius * 0.11f).coerceIn(9f, 14f).sp,
-                        fontWeight = FontWeight.Bold
+                val curVal = awakeEnergyAtHour(currentHour)
+                if (curVal != null) {
+                    val pct = (curVal.coerceIn(0.0, 1.0) * 100.0).roundToInt()
+                    val rad = Math.toRadians(handAngleDeg.toDouble())
+                    val tx = center.x + (radius * 0.68f * cos(rad)).toFloat()
+                    val ty = center.y + (radius * 0.68f * sin(rad)).toFloat()
+                    val layout = textMeasurer.measure(
+                        text = "$pct%",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = (radius * 0.11f).coerceIn(9f, 14f).sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                )
-                drawRoundRect(
-                    color = Color(0xB80E1422),
-                    topLeft = Offset(tx - layout.size.width / 2f - 4f, ty - layout.size.height / 2f - 2f),
-                    size = Size(layout.size.width + 8f, layout.size.height + 4f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
-                )
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(tx - layout.size.width / 2f, ty - layout.size.height / 2f)
-                )
+                    drawRoundRect(
+                        color = Color(0xB80E1422),
+                        topLeft = Offset(tx - layout.size.width / 2f - 4f, ty - layout.size.height / 2f - 2f),
+                        size = Size(layout.size.width + 8f, layout.size.height + 4f),
+                        cornerRadius = CornerRadius(6f, 6f)
+                    )
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft = Offset(tx - layout.size.width / 2f, ty - layout.size.height / 2f)
+                    )
+                }
             }
 
             // 13. Right-click phantom hand energy inspector
@@ -379,7 +400,13 @@ fun DesktopClockCanvas(
         // Right-click phantom inspector readout
         val inspectHour = phantomHour
         if (inspectHour != null && pointer != null) {
-            val pct = (energyAtHour(inspectHour).coerceIn(0.0, 1.0) * 100.0).roundToInt()
+            val energyVal = awakeEnergyAtHour(inspectHour)
+            val label = if (energyVal != null) {
+                val pct = (energyVal.coerceIn(0.0, 1.0) * 100.0).roundToInt()
+                "${DesktopHitTesting.formatClockHour(inspectHour)} · $pct% energy"
+            } else {
+                "${DesktopHitTesting.formatClockHour(inspectHour)} · Asleep"
+            }
             Box(
                 modifier = Modifier
                     .offset {
@@ -393,7 +420,7 @@ fun DesktopClockCanvas(
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
-                    text = "${DesktopHitTesting.formatClockHour(inspectHour)} · $pct% energy",
+                    text = label,
                     color = Color(0xFFF3F5F7),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -410,21 +437,11 @@ private fun DrawScope.drawNightShading(center: Offset, radius: Float, sunriseHou
     val topLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(radius * 2f, radius * 2f)
 
-    // Soft twilight margins (~35 min each side)
-    val twilightSweep = 9f
-    drawArc(
-        color = Color(ClockVisualStyle.TWILIGHT_DUSK),
-        startAngle = startDeg - twilightSweep,
-        sweepAngle = sweepDeg + twilightSweep * 2f,
-        useCenter = true,
-        topLeft = topLeft,
-        size = arcSize
-    )
-
-    // Deep night wedge
+    // Deep celestial midnight radial gradient
     drawArc(
         brush = Brush.radialGradient(
-            0f to Color(ClockVisualStyle.NIGHT_FILL),
+            0f to Color(ClockVisualStyle.NIGHT_INNER),
+            0.62f to Color(ClockVisualStyle.NIGHT_MID),
             1f to Color(ClockVisualStyle.NIGHT_DEEP),
             center = center,
             radius = radius
@@ -436,14 +453,18 @@ private fun DrawScope.drawNightShading(center: Offset, radius: Float, sunriseHou
         size = arcSize
     )
 
-    // Subtle warm horizon lines at sunrise and sunset
+    // Delicate horizon hairlines marking exact astronomical sunrise & sunset
+    val innerR = radius * 0.16f
+    val outerR = radius * 0.965f
     for (deg in listOf(startDeg, startDeg + sweepDeg)) {
         val rad = Math.toRadians(deg.toDouble())
+        val c = cos(rad).toFloat()
+        val s = sin(rad).toFloat()
         drawLine(
             color = Color(ClockVisualStyle.HORIZON_GLOW),
-            start = center,
-            end = Offset(center.x + (radius * cos(rad)).toFloat(), center.y + (radius * sin(rad)).toFloat()),
-            strokeWidth = max(1.2f, radius * 0.008f),
+            start = Offset(center.x + innerR * c, center.y + innerR * s),
+            end = Offset(center.x + outerR * c, center.y + outerR * s),
+            strokeWidth = max(1.1f, radius * 0.005f),
             cap = StrokeCap.Round
         )
     }
@@ -453,25 +474,39 @@ private fun DrawScope.drawSleepWedges(
     center: Offset,
     radius: Float,
     logs: List<SleepLogEntry>,
+    includeNaps: Boolean,
     showTotalBedtime: Boolean
 ) {
-    val topLeft = Offset(center.x - radius, center.y - radius)
-    val arcSize = Size(radius * 2f, radius * 2f)
+    val rimR = radius * 0.85f
+    val topLeft = Offset(center.x - rimR, center.y - rimR)
+    val arcSize = Size(rimR * 2f, rimR * 2f)
+    val markers = mutableListOf<com.example.a24_hr_clock.logic.AwakeArc>()
+
     for (log in logs) {
-        val startH = parseHour(log.startTime) ?: continue
+        if (!includeNaps && !log.isMainSleep) continue
+        var startH = parseHour(log.startTime) ?: continue
         val endH = parseHour(log.endTime) ?: continue
-        val rawDuration = ((endH - startH) + 24.0) % 24.0
-        val duration = if (showTotalBedtime) rawDuration else (log.minutesAsleep / 60.0).coerceAtMost(rawDuration)
+        if (!showTotalBedtime) {
+            val durHrs = log.minutesAsleep / 60.0
+            startH = (endH - durHrs).mod(24.0)
+        }
+        val duration = ((endH - startH) + 24.0) % 24.0
         if (duration <= 0.05) continue
 
         val startDeg = ClockVisualStyle.hourToCanvasDegrees(startH)
         val sweepDeg = (duration * 15.0).toFloat()
+
+        val c0 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_INNER else ClockVisualStyle.SLEEP_NAP_INNER).copy(alpha = 232f / 255f)
+        val c1 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_MID else ClockVisualStyle.SLEEP_NAP_MID).copy(alpha = 232f / 255f)
+        val c2 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_OUTER else ClockVisualStyle.SLEEP_NAP_OUTER).copy(alpha = 232f / 255f)
+
         drawArc(
             brush = Brush.radialGradient(
-                0.2f to Color(ClockVisualStyle.SLEEP_INNER),
-                1f to Color(ClockVisualStyle.SLEEP_OUTER),
+                0f to c0,
+                0.58f to c1,
+                1f to c2,
                 center = center,
-                radius = radius
+                radius = rimR
             ),
             startAngle = startDeg,
             sweepAngle = sweepDeg,
@@ -480,39 +515,78 @@ private fun DrawScope.drawSleepWedges(
             size = arcSize
         )
         drawArc(
-            color = Color(ClockVisualStyle.SLEEP_RIM_HIGHLIGHT),
+            color = Color(ClockVisualStyle.SLEEP_RIM_HIGHLIGHT).copy(alpha = 90f / 255f),
             startAngle = startDeg,
             sweepAngle = sweepDeg,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(width = max(2f, radius * 0.015f))
+            style = Stroke(width = max(1.5f, radius * 0.008f))
         )
 
-        val awakePeriods = log.awakePeriods.orEmpty()
-        if (awakePeriods.isNotEmpty()) {
-            val awakeArcs = AwakePeriods.arcs(startH, sweepDeg.toDouble(), awakePeriods)
-            val rimStroke = max(3f, radius * 0.025f)
-            for (arc in awakeArcs) {
-                drawArc(
-                    color = Color(ClockVisualStyle.AWAKE_MARKER_BACKING),
-                    startAngle = arc.startDeg,
-                    sweepAngle = arc.sweepDeg,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = rimStroke + 2f)
-                )
-                drawArc(
-                    color = Color(ClockVisualStyle.AWAKE_MARKER),
-                    startAngle = arc.startDeg,
-                    sweepAngle = arc.sweepDeg,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = rimStroke)
+        if (showTotalBedtime) {
+            log.awakePeriods?.let {
+                markers += AwakePeriods.arcs(startH, sweepDeg.toDouble(), it)
+            }
+        }
+    }
+
+    if (markers.isNotEmpty()) {
+        val rimStroke = max(4.5f, radius * 0.048f)
+        for (arc in markers) {
+            drawArc(
+                color = Color(ClockVisualStyle.AWAKE_MARKER_BACKING),
+                startAngle = arc.startDeg,
+                sweepAngle = arc.sweepDeg,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = rimStroke + max(2.5f, radius * 0.01f))
+            )
+            drawArc(
+                color = Color(ClockVisualStyle.AWAKE_MARKER),
+                startAngle = arc.startDeg,
+                sweepAngle = arc.sweepDeg,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = rimStroke)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSleepStageCurve(
+    center: Offset,
+    radius: Float,
+    logs: List<SleepLogEntry>,
+    includeNaps: Boolean
+) {
+    val strokeW = max(2.5f, radius * 0.018f)
+    for (log in logs) {
+        if (!includeNaps && !log.isMainSleep) continue
+        val segs = log.stages ?: continue
+        val startDt = parseLocalDateTime(log.startTime) ?: continue
+        val endDt = parseLocalDateTime(log.endTime) ?: continue
+        val durSec = Duration.between(startDt, endDt).seconds.toInt()
+        if (durSec <= 0) continue
+        val startHour = startDt.hour + startDt.minute / 60.0 + startDt.second / 3600.0
+        var prev: Offset? = null
+        for (p in SleepStages.curve(segs, durSec)) {
+            val hour = startHour + p.offsetSec / 3600.0
+            val rad = Math.toRadians((hour - 18.0) * 15.0)
+            val r = (radius * p.fraction).toFloat()
+            val cur = Offset(center.x + r * cos(rad).toFloat(), center.y + r * sin(rad).toFloat())
+            prev?.let { last ->
+                drawLine(
+                    color = Color(ClockVisualStyle.stageColor(p.fraction)),
+                    start = last,
+                    end = cur,
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
                 )
             }
+            prev = cur
         }
     }
 }
@@ -639,45 +713,82 @@ private fun DrawScope.drawEnergyCurve(
     center: Offset,
     radius: Float,
     normalize: Boolean,
-    energyAtHour: (Double) -> Double
+    sleepContext: SleepModelContext?,
+    awakeEnergyAtHour: (Double) -> Double?
 ) {
-    val steps = 144
-    val values = DoubleArray(steps) { i -> energyAtHour(i * 24.0 / steps) }
-    val minVal = if (normalize) values.minOrNull() ?: 0.0 else 0.0
-    val maxVal = if (normalize) values.maxOrNull() ?: 1.0 else 1.0
-    val span = (maxVal - minVal).takeIf { it > 0.02 } ?: 1.0
-
-    val innerR = radius * 0.24f
-    val outerR = radius * 0.78f
-    val stroke = max(2.8f, radius * 0.024f)
-
-    fun pointAt(idx: Int): Pair<Offset, Double> {
-        val wrapped = idx % steps
-        val hour = wrapped * 24.0 / steps
-        val raw = values[wrapped].coerceIn(0.0, 1.0)
-        val norm = if (normalize) ((raw - minVal) / span).coerceIn(0.0, 1.0) else raw
-        val r = innerR + (outerR - innerR) * norm.toFloat()
-        val rad = Math.toRadians(ClockVisualStyle.hourToCanvasDegrees(hour).toDouble())
-        return Offset(center.x + (r * cos(rad)).toFloat(), center.y + (r * sin(rad)).toFloat()) to raw
+    val segments = if (sleepContext != null && sleepContext.available) {
+        EnergyCalculator.awakeClockSegments(sleepContext.allSleepIntervals)
+    } else {
+        listOf(com.example.a24_hr_clock.logic.AwakeClockSegment(0.0, 24.0))
     }
 
-    for (i in 0 until steps) {
-        val (p1, e1) = pointAt(i)
-        val (p2, e2) = pointAt(i + 1)
-        drawLine(
+    val sampledSegments = segments.mapNotNull { seg ->
+        val length = seg.endHour - seg.startHour
+        if (length <= 1e-9) return@mapNotNull null
+        val pointCount = max(2, ceil(length / (24.0 / 144.0)).toInt() + 1)
+        val awakeEnd = Math.nextAfter(seg.endHour, seg.startHour)
+        val samples = mutableListOf<Pair<Double, Double>>()
+        for (i in 0 until pointCount) {
+            val fraction = i.toDouble() / (pointCount - 1)
+            val hour = (seg.startHour + (awakeEnd - seg.startHour) * fraction).mod(24.0)
+            val energy = awakeEnergyAtHour(hour) ?: continue
+            samples.add(hour to energy)
+        }
+        samples.takeIf { it.size >= 2 }
+    }
+
+    val levels = sampledSegments.flatten().map { it.second }
+    val awakeRange = EnergyCalculator.awakeEnergyRange(levels) ?: return
+    val eMin = awakeRange.minimum
+    val eMax = awakeRange.maximum
+    val eRange = eMax - eMin
+
+    val coreWidth = max(3.0f, radius * 0.022f)
+    val backingWidth = coreWidth + max(2.5f, radius * 0.012f)
+
+    val screenSegments = sampledSegments.map { samples ->
+        samples.map { (hour, energy) ->
+            val currentR = if (normalize && eRange > 0.01) {
+                (0.10 + 0.80 * ((energy - eMin) / eRange)) * radius
+            } else {
+                energy.coerceIn(0.0, 1.0) * (radius * 0.95)
+            }
+            val rad = Math.toRadians((hour - 18.0) * 15.0)
+            val px = center.x + currentR.toFloat() * cos(rad).toFloat()
+            val py = center.y + currentR.toFloat() * sin(rad).toFloat()
+            Triple(px, py, energy)
+        }
+    }
+
+    // Pass 1: Contrast backing path
+    for (pts in screenSegments) {
+        val path = Path()
+        pts.forEachIndexed { idx, (px, py, _) ->
+            if (idx == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(
+            path = path,
             color = Color(ClockVisualStyle.ENERGY_BACKING),
-            start = p1,
-            end = p2,
-            strokeWidth = stroke + 2f,
-            cap = StrokeCap.Round
+            style = Stroke(width = backingWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        drawLine(
-            color = Color(ClockVisualStyle.interpolateEnergyColor((e1 + e2) * 0.5)),
-            start = p1,
-            end = p2,
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
+    }
+
+    // Pass 2: Cyan -> Red-Orange graduated foreground stroke
+    for (pts in screenSegments) {
+        var prev: Offset? = null
+        for ((px, py, energy) in pts) {
+            val cur = Offset(px, py)
+            prev?.let { last ->
+                drawLine(
+                    color = Color(ClockVisualStyle.interpolateEnergyColor(energy)),
+                    start = last,
+                    end = cur,
+                    strokeWidth = coreWidth,
+                    cap = StrokeCap.Round
+                )
+            }
+            prev = cur
+        }
     }
 }
 
@@ -689,7 +800,6 @@ private fun DrawScope.drawDialBezelAndTicks(
     showNumbers: Boolean,
     textMeasurer: TextMeasurer
 ) {
-    // Bezel ring
     drawCircle(
         color = Color(ClockVisualStyle.BEZEL_OUTER),
         radius = radius,
@@ -741,85 +851,185 @@ private fun DrawScope.drawDialBezelAndTicks(
     }
 }
 
-private fun DrawScope.drawPhaseTriangle(center: Offset, radius: Float, hour: Double, color: Color) {
-    val rad = Math.toRadians(ClockVisualStyle.hourToCanvasDegrees(hour).toDouble())
-    val tipR = radius * 0.84f
-    val baseR = radius * 0.96f
-    val spread = 0.055
-    val path = Path().apply {
-        moveTo(center.x + (tipR * cos(rad)).toFloat(), center.y + (tipR * sin(rad)).toFloat())
-        lineTo(center.x + (baseR * cos(rad - spread)).toFloat(), center.y + (baseR * sin(rad - spread)).toFloat())
-        lineTo(center.x + (baseR * cos(rad + spread)).toFloat(), center.y + (baseR * sin(rad + spread)).toFloat())
-        close()
-    }
-    drawPath(path, color = color)
-    drawPath(path, color = Color(0x880A0E17), style = Stroke(width = 1.2f))
+/** Exact Android GMT-bezel index marker straddling the outer rim (NOT a triangle). */
+private fun DrawScope.drawWakeIndicator(center: Offset, radius: Float, wakeHour: Double) {
+    val rad = Math.toRadians((wakeHour - 18.0) * 15.0)
+    val cosR = cos(rad).toFloat()
+    val sinR = sin(rad).toFloat()
+    val innerR = radius * 0.89f
+    val outerR = radius * 1.07f
+    val p1 = Offset(center.x + innerR * cosR, center.y + innerR * sinR)
+    val p2 = Offset(center.x + outerR * cosR, center.y + outerR * sinR)
+    drawLine(
+        color = Color(ClockVisualStyle.WAKE_TICK_COLLAR),
+        start = p1,
+        end = p2,
+        strokeWidth = max(4.5f, radius * 0.028f),
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = Color(ClockVisualStyle.WAKE_TICK_CORE),
+        start = p1,
+        end = p2,
+        strokeWidth = max(2.2f, radius * 0.015f),
+        cap = StrokeCap.Round
+    )
 }
 
+/** Exact Android inward triangle for Bathyphase (Cyan) and Acrophase (Red-Orange). */
+private fun DrawScope.drawPhaseMarker(center: Offset, radius: Float, hour: Double, fillColor: Color) {
+    val angleDegrees = ((hour - 18.0) * 15.0).toFloat()
+    val triangleSize = radius * 0.088f
+    val baseRadius = radius * 0.978f
+    val tipRadius = baseRadius - triangleSize
+    val baseWidth = triangleSize * 0.82f
+
+    rotate(degrees = angleDegrees, pivot = center) {
+        val path = Path().apply {
+            moveTo(center.x + tipRadius, center.y)
+            lineTo(center.x + baseRadius, center.y - baseWidth / 2f)
+            lineTo(center.x + baseRadius, center.y + baseWidth / 2f)
+            close()
+        }
+        drawPath(path, color = fillColor)
+        drawPath(
+            path,
+            color = Color(ClockVisualStyle.PHASE_OUTLINE),
+            style = Stroke(width = max(1.4f, radius * 0.006f), join = StrokeJoin.Round)
+        )
+    }
+}
+
+/** Exact Android outer-orbit Sun & Moon markers with dynamic sun elevation color and lunar phase geometry. */
 private fun DrawScope.drawSunAndMoon(
     center: Offset,
     radius: Float,
     pos: CelestialManager.SunMoonPosition
 ) {
-    val orbitR = radius * 0.89f
-    val markerR = max(5.5f, radius * 0.058f)
+    if (pos.sunRad == 0.0 && pos.moonRad == 0.0) return
 
-    // Sun marker
-    val sunCenter = Offset(
-        center.x + (orbitR * cos(pos.sunRad)).toFloat(),
-        center.y - (orbitR * sin(pos.sunRad)).toFloat()
+    val iconSize = max(10f, radius / 6.5f)
+    val orbitRadius = radius + iconSize * 0.72f + max(4f, radius * 0.045f)
+
+    // Faint orbital track connecting sun & moon
+    drawCircle(
+        color = Color(ClockVisualStyle.ORBIT_TRACK),
+        radius = orbitRadius,
+        center = center,
+        style = Stroke(width = max(1f, radius * 0.004f))
+    )
+
+    // NOTE: CelestialManager already negates the angle to match canvas clockwise/counter-clockwise mapping,
+    // so both X and Y use +cos / +sin just like Android ClockRenderer.drawSunAndMoon!
+    val sx = center.x + orbitRadius * cos(pos.sunRad).toFloat()
+    val sy = center.y + orbitRadius * sin(pos.sunRad).toFloat()
+    val mx = center.x + orbitRadius * cos(pos.moonRad).toFloat()
+    val my = center.y + orbitRadius * sin(pos.moonRad).toFloat()
+
+    // Sun with dynamic elevation color & soft corona
+    val sunR = iconSize / 1.92f
+    val sunColorArgb = ClockVisualStyle.interpolateSunColor(pos.sunElevation)
+    val sunOutlineArgb = ClockVisualStyle.interpolateSunOutlineColor(pos.sunElevation)
+    val sunRgb = sunColorArgb and 0x00FFFFFF
+    val glowR = sunR * 2.0f
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            0.28f to Color((0x5C shl 24) or sunRgb),
+            0.62f to Color((0x1E shl 24) or sunRgb),
+            1f to Color.Transparent,
+            center = Offset(sx, sy),
+            radius = glowR
+        ),
+        radius = glowR,
+        center = Offset(sx, sy)
     )
     drawCircle(
         brush = Brush.radialGradient(
-            0f to Color(0x66FFD700),
-            1f to Color.Transparent,
-            center = sunCenter,
-            radius = markerR * 2.1f
+            0f to Color(ClockVisualStyle.SUN_HIGHLIGHT),
+            0.62f to Color(sunColorArgb),
+            1f to Color(sunOutlineArgb),
+            center = Offset(sx - sunR * 0.25f, sy - sunR * 0.25f),
+            radius = sunR * 1.25f
         ),
-        radius = markerR * 2.1f,
-        center = sunCenter
+        radius = sunR,
+        center = Offset(sx, sy)
     )
-    drawCircle(color = Color(ClockVisualStyle.SUN_FILL), radius = markerR, center = sunCenter)
     drawCircle(
-        color = Color(ClockVisualStyle.SUN_OUTLINE),
-        radius = markerR,
-        center = sunCenter,
-        style = Stroke(width = 1.5f)
+        color = Color(sunOutlineArgb).copy(alpha = 0.75f),
+        radius = sunR,
+        center = Offset(sx, sy),
+        style = Stroke(width = max(1.1f, sunR * 0.09f))
     )
 
-    // Moon marker
-    val moonCenter = Offset(
-        center.x + (orbitR * cos(pos.moonRad)).toFloat(),
-        center.y - (orbitR * sin(pos.moonRad)).toFloat()
+    // Moon with lunar glow & exact crescent/gibbous phase oval
+    val p = (pos.moonPhase / 29.530588).mod(1.0)
+    val mR = iconSize / 1.92f
+    val moonGlowR = mR * 1.75f
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            0.45f to Color(0x2ACFE2FF),
+            1f to Color(0x00CFE2FF),
+            center = Offset(mx, my),
+            radius = moonGlowR
+        ),
+        radius = moonGlowR,
+        center = Offset(mx, my)
     )
-    val moonR = markerR * 0.92f
-    drawCircle(color = Color(ClockVisualStyle.MOON_SHADOW), radius = moonR, center = moonCenter)
-    val phaseFraction = (pos.moonPhase / 29.530588).coerceIn(0.0, 1.0)
-    val illum = (1.0 - cos(phaseFraction * 2.0 * PI)) / 2.0
-    if (illum > 0.05) {
-        val waxing = phaseFraction < 0.5
-        val litSweep = (180.0 * illum.coerceIn(0.0, 1.0)).toFloat().coerceAtLeast(25f)
-        drawArc(
-            color = Color(ClockVisualStyle.MOON_LIT),
-            startAngle = if (waxing) -90f else 90f,
-            sweepAngle = if (illum > 0.92) 360f else 180f,
-            useCenter = true,
-            topLeft = Offset(moonCenter.x - moonR, moonCenter.y - moonR),
-            size = Size(moonR * 2f, moonR * 2f)
-        )
-        if (illum < 0.85 && litSweep < 180f) {
-            drawCircle(
-                color = Color(ClockVisualStyle.MOON_LIT).copy(alpha = illum.toFloat()),
-                radius = moonR * 0.65f,
-                center = moonCenter
+    drawCircle(color = Color(ClockVisualStyle.MOON_SHADOW), radius = mR, center = Offset(mx, my))
+
+    if (p in 0.01..0.99) {
+        val topLeft = Offset(mx - mR, my - mR)
+        val moonSize = Size(mR * 2f, mR * 2f)
+        if (p <= 0.5) {
+            drawArc(
+                color = Color(ClockVisualStyle.MOON_LIT),
+                startAngle = -90f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = topLeft,
+                size = moonSize
             )
+            val midP = (p * 4.0) - 1.0
+            val eWidth = (abs(midP) * mR).toFloat()
+            val eColor = Color(if (midP < 0) ClockVisualStyle.MOON_SHADOW else ClockVisualStyle.MOON_LIT)
+            if (eWidth > 0.25f) {
+                drawOval(
+                    color = eColor,
+                    topLeft = Offset(mx - eWidth, my - mR),
+                    size = Size(eWidth * 2f, mR * 2f)
+                )
+            }
+        } else {
+            drawArc(
+                color = Color(ClockVisualStyle.MOON_LIT),
+                startAngle = 90f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = topLeft,
+                size = moonSize
+            )
+            val midP = ((p - 0.5) * 4.0) - 1.0
+            val eWidth = (abs(midP) * mR).toFloat()
+            val eColor = Color(if (midP < 0) ClockVisualStyle.MOON_LIT else ClockVisualStyle.MOON_SHADOW)
+            if (eWidth > 0.25f) {
+                drawOval(
+                    color = eColor,
+                    topLeft = Offset(mx - eWidth, my - mR),
+                    size = Size(eWidth * 2f, mR * 2f)
+                )
+            }
         }
+    } else if (p > 0.49 && p < 0.51) {
+        drawCircle(color = Color(ClockVisualStyle.MOON_LIT), radius = mR, center = Offset(mx, my))
     }
+
     drawCircle(
         color = Color(ClockVisualStyle.MOON_RIM),
-        radius = moonR,
-        center = moonCenter,
-        style = Stroke(width = 1.2f)
+        radius = mR,
+        center = Offset(mx, my),
+        style = Stroke(width = max(1f, mR * 0.07f))
     )
 }
 
@@ -893,12 +1103,12 @@ private fun isHourNight(hour: Double, sunrise: Double, sunset: Double): Boolean 
     return if (sunset > sunrise) hour >= sunset || hour < sunrise else hour >= sunset && hour < sunrise
 }
 
-private fun findAcrophaseHour(energyAtHour: (Double) -> Double): Double {
-    var bestHour = 14.0
+private fun findAcrophaseHour(awakeEnergyAtHour: (Double) -> Double?): Double? {
+    var bestHour: Double? = null
     var bestVal = Double.NEGATIVE_INFINITY
     for (step in 0 until 96) {
         val h = step * 0.25
-        val v = energyAtHour(h)
+        val v = awakeEnergyAtHour(h) ?: continue
         if (v > bestVal) {
             bestVal = v
             bestHour = h
@@ -907,10 +1117,12 @@ private fun findAcrophaseHour(energyAtHour: (Double) -> Double): Double {
     return bestHour
 }
 
-private fun parseHour(iso: String): Double? {
-    val dt = runCatching { LocalDateTime.parse(iso.removeSuffix("Z")) }.getOrNull()
+private fun parseLocalDateTime(iso: String): LocalDateTime? =
+    runCatching { LocalDateTime.parse(iso.removeSuffix("Z")) }.getOrNull()
         ?: runCatching { ZonedDateTime.parse(iso).toLocalDateTime() }.getOrNull()
-        ?: return null
+
+private fun parseHour(iso: String): Double? {
+    val dt = parseLocalDateTime(iso) ?: return null
     return dt.hour + dt.minute / 60.0 + dt.second / 3600.0
 }
 

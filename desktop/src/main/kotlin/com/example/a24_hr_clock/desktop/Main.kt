@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -38,10 +39,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import java.awt.Cursor
+import java.awt.MouseInfo
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -74,6 +79,7 @@ fun main() = application {
     var isClockVisible by remember { mutableStateOf(true) }
     var isSettingsOpen by remember { mutableStateOf(false) }
     var isHovered by remember { mutableStateOf(false) }
+    var isResizing by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
 
     val syncState by syncManager.state.collectAsState()
@@ -138,23 +144,24 @@ fun main() = application {
     )
 
     // Keep window size synced when changed from Settings slider
-    LaunchedEffect(prefs.windowSize) {
+    LaunchedEffect(prefs.windowSize, isResizing) {
+        if (isResizing) return@LaunchedEffect
         val target = DpSize(prefs.windowSize.dp, prefs.windowSize.dp)
         if (widgetState.size != target) {
             widgetState.size = target
         }
     }
 
-    // Persist window position when dragged
-    LaunchedEffect(widgetState.position) {
+    // Persist window position & size when moved or OS-resized
+    LaunchedEffect(widgetState.position, widgetState.size, isResizing) {
+        if (isResizing) return@LaunchedEffect
         val pos = widgetState.position
-        if (pos is WindowPosition.Absolute) {
-            val nx = pos.x.value.roundToInt()
-            val ny = pos.y.value.roundToInt()
-            if (nx != prefs.windowX || ny != prefs.windowY) {
-                delay(400L)
-                persistPrefs(prefs.copy(windowX = nx, windowY = ny))
-            }
+        val nx = if (pos is WindowPosition.Absolute) pos.x.value.roundToInt() else prefs.windowX
+        val ny = if (pos is WindowPosition.Absolute) pos.y.value.roundToInt() else prefs.windowY
+        val ns = minOf(widgetState.size.width.value, widgetState.size.height.value).roundToInt().coerceIn(180, 720)
+        if (nx != prefs.windowX || ny != prefs.windowY || ns != prefs.windowSize) {
+            delay(350L)
+            persistPrefs(prefs.copy(windowX = nx, windowY = ny, windowSize = ns))
         }
     }
 
@@ -167,9 +174,10 @@ fun main() = application {
             undecorated = true,
             transparent = true,
             alwaysOnTop = prefs.alwaysOnTop,
-            resizable = false
+            resizable = true
         ) {
             MaterialTheme(colorScheme = MeridianDarkScheme) {
+                val latestPrefs by rememberUpdatedState(prefs)
                 val chromeAlpha by animateFloatAsState(
                     targetValue = if (!prefs.idleTransparent || isHovered) 1f else 0f
                 )
@@ -261,25 +269,52 @@ fun main() = application {
                             }
                         }
 
-                        // Bottom-right drag-to-resize grip
+                        // Bottom-right drag-to-resize grip (absolute screen pointer delta -> jitter-free smooth resize)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(6.dp)
-                                .size(14.dp)
+                                .padding(4.dp)
+                                .size(24.dp)
                                 .alpha(chromeAlpha)
-                                .background(Color(0x9955D6BE), CircleShape)
+                                .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(Cursor.SE_RESIZE_CURSOR)))
                                 .pointerInput(Unit) {
-                                    detectDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        val delta = ((dragAmount.x + dragAmount.y) * 0.5f).roundToInt()
-                                        val nextSize = (prefs.windowSize + delta).coerceIn(180, 640)
-                                        if (nextSize != prefs.windowSize) {
-                                            persistPrefs(prefs.copy(windowSize = nextSize))
+                                    var startScreenX = 0
+                                    var startScreenY = 0
+                                    var startSize = 300
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            isResizing = true
+                                            val loc = MouseInfo.getPointerInfo().location
+                                            startScreenX = loc.x
+                                            startScreenY = loc.y
+                                            startSize = latestPrefs.windowSize
+                                        },
+                                        onDragEnd = {
+                                            isResizing = false
+                                            val finalSize = minOf(widgetState.size.width.value, widgetState.size.height.value)
+                                                .roundToInt()
+                                                .coerceIn(180, 720)
+                                            persistPrefs(latestPrefs.copy(windowSize = finalSize))
+                                        },
+                                        onDragCancel = {
+                                            isResizing = false
                                         }
+                                    ) { change, _ ->
+                                        change.consume()
+                                        val loc = MouseInfo.getPointerInfo().location
+                                        val delta = ((loc.x - startScreenX) + (loc.y - startScreenY)) / 2
+                                        val nextSize = (startSize + delta).coerceIn(180, 720)
+                                        widgetState.size = DpSize(nextSize.dp, nextSize.dp)
                                     }
-                                }
-                        )
+                                },
+                            contentAlignment = Alignment.BottomEnd
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .background(Color(0xCC55D6BE), RoundedCornerShape(topStart = 6.dp, bottomEnd = 6.dp))
+                            )
+                        }
                     }
                 }
             }
