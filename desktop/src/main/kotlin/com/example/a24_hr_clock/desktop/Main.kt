@@ -123,19 +123,21 @@ fun main() = application {
         runCatching { store.savePreferences(updated) }
     }
 
-    // Native cross-platform system tray icon (Meridian Observatory)
-    if (appIconPainter != null) {
-        Tray(
-            icon = appIconPainter,
-            tooltip = "24-Hour Clock · ${syncState.statusMessage}",
-            onAction = { isClockVisible = !isClockVisible }
-        ) {
-            Item(if (isClockVisible) "Hide Clock" else "Show Clock") { isClockVisible = !isClockVisible }
-            Item("Sync Events Now") { syncManager.syncNow() }
-            Item("Settings") { isSettingsOpen = true }
-            Separator()
-            Item("Exit") { exitApplication() }
-        }
+    // Native cross-platform system tray icon: live day/night segments + real-time orange hand (updated every minute)
+    val trayIconPainter = remember(now.hour, now.minute, sunriseHour, sunsetHour) {
+        val trayHour = now.hour + now.minute / 60.0
+        DesktopTrayIcon.renderPainter(trayHour, sunriseHour, sunsetHour)
+    }
+    Tray(
+        icon = trayIconPainter,
+        tooltip = "24-Hour Clock · ${syncState.statusMessage}",
+        onAction = { isClockVisible = !isClockVisible }
+    ) {
+        Item(if (isClockVisible) "Hide Clock" else "Show Clock") { isClockVisible = !isClockVisible }
+        Item("Sync Events Now") { syncManager.syncNow() }
+        Item("Settings") { isSettingsOpen = true }
+        Separator()
+        Item("Exit") { exitApplication() }
     }
 
     val widgetState = rememberWindowState(
