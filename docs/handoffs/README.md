@@ -4,13 +4,14 @@ Active branch inventory and merge order. Consult the linked handoff when resumin
 
 Each active branch has a replacement-style handoff plus an adjacent append-only history. Closed branches are **archived** (not deleted): see [archive/](archive/) and the global close-only ledger [HISTORY.md](HISTORY.md).
 
-Last verified: 2026-11-18
+Last verified: 2026-12-18
 
 | Branch | Tip/state | Role | Handoff | History |
 |---|---|---|---|---|
 | `main` | `7173dca` (local) | Shared integration branch | [main.md](main.md) | [history](main.history.md) |
 | `feature/android-task-planner` | Implementation from `7cc8d39` | Android Plan tab; installed and tested on both Pixels | [handoff](feature/android-task-planner.md) | [history](feature/android-task-planner.history.md) |
 | `feat/sleep-stage-curve` | From `feat/sleep-awake-markers` | Sleep-stage polar curve toggle | [handoff](feat/sleep-stage-curve.md) | [history](feat/sleep-stage-curve.history.md) |
+| `feature/desktop-compose-event-sync` | From local `main` (`6cf5371`) | Cloudflare event/task sync + `:shared` + Compose Desktop widget | [handoff](feature/desktop-compose-event-sync.md) | [history](feature/desktop-compose-event-sync.history.md) |
 
 ## Current merge order
 

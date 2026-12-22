@@ -209,6 +209,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SleepSyncCoordinator.get(this).setVisible("activity", true)
+        EventsSyncPublisher.get(applicationContext).ensureStarted(applicationContext)
         lifecycleScope.launch { PushRegistrationManager.get(this@MainActivity).register() }
     }
 
@@ -429,7 +430,7 @@ fun MainScreen(
     LaunchedEffect(lifecycleOwner, isLoggedIn, calendarSettings.enabledIds) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
-                val loc = locationManager.getLastKnownLocation() ?: locationManager.getCurrentLocation()
+                val loc = locationManager.getCurrentLocation() ?: locationManager.getLastKnownLocation()
                 if (loc != null) {
                     deviceLatitude = loc.first
                     deviceLongitude = loc.second
@@ -712,6 +713,7 @@ fun ClockPreviewScreen(
                     sleepOpacity = sleepStatus.opacity(System.currentTimeMillis(), reconnectRequired),
                     sleepSavedAt = sleepStatus.lastSavedAt,
                     showSunMoon = settings.showSunMoon,
+                    showHorizonBloom = settings.showHorizonBloom,
                     showSleepDebtText = settings.showSleepDebtText,
                     showEnergy = settings.showEnergy,
                     showSleepStages = settings.showSleepStages,
@@ -864,6 +866,9 @@ fun DisplaySettingsScreen(
         }
         SettingToggle("Sun & Moon Icons", currentSettings.showSunMoon, { GlyphSunMoon() }) {
             updateFunc(currentSettings.copy(showSunMoon = it))
+        }
+        SettingToggle("Horizon Bloom", currentSettings.showHorizonBloom, { GlyphHorizonBloom() }) {
+            updateFunc(currentSettings.copy(showHorizonBloom = it))
         }
         SettingToggle("Show Planned Tasks", currentSettings.showTasks, {
             Icon(Icons.Default.EditCalendar, contentDescription = null)
@@ -1040,6 +1045,7 @@ fun DisplaySettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = {
+                    SharedCalendarFeed.triggerRefresh(context)
                     context.sendBroadcast(Intent("com.example.a24_hr_clock.REFRESH_DATA"))
                     Toast.makeText(context, "Refreshing Calendar...", Toast.LENGTH_SHORT).show()
                 },
@@ -1047,6 +1053,82 @@ fun DisplaySettingsScreen(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Text("Sync Calendar Now")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        DisplaySectionHeader("PC EVENT SYNC")
+        val eventsPublisher = remember(context) { EventsSyncPublisher.get(context) }
+        val syncState by eventsPublisher.stateFlow.collectAsState(initial = EventsSyncState())
+        val syncScope = rememberCoroutineScope()
+        var syncingNow by remember { mutableStateOf(false) }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Sync calendar & tasks to PC",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Enable only on your primary phone (Pixel 9 Pro)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = syncState.enabled,
+                onCheckedChange = { enabled ->
+                    syncScope.launch {
+                        eventsPublisher.setEnabled(context, enabled)
+                    }
+                }
+            )
+        }
+
+        if (!eventsPublisher.isConfigured) {
+            Text(
+                text = "Add SLEEP_RELAY_URL and EVENTS_SYNC_TOKEN to local.properties and rebuild to enable PC sync.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (syncState.enabled) {
+            val statusSummary = when {
+                syncState.lastError != null -> "Error: ${syncState.lastError}"
+                syncState.lastSyncedAtMillis > 0L -> {
+                    val minsAgo = ((System.currentTimeMillis() - syncState.lastSyncedAtMillis).coerceAtLeast(0L)) / 60_000L
+                    val ageText = if (minsAgo == 0L) "just now" else "${minsAgo}m ago"
+                    "Synced $ageText · ${syncState.eventCount} events · ${syncState.taskCount} tasks · ${syncState.sleepCount} sleep"
+                }
+                else -> "Waiting for first sync..."
+            }
+            Text(
+                text = statusSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (syncState.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                enabled = !syncingNow,
+                onClick = {
+                    syncingNow = true
+                    syncScope.launch {
+                        try {
+                            eventsPublisher.syncNow(context, force = true)
+                        } finally {
+                            syncingNow = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(if (syncingNow) "Syncing to PC..." else "Sync to PC Now")
             }
         }
         }

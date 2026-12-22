@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import com.example.a24_hr_clock.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -13,6 +14,7 @@ import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Base64
 
 class FitbitManager(private val context: Context) : ExerciseDataSource {
@@ -20,8 +22,12 @@ class FitbitManager(private val context: Context) : ExerciseDataSource {
     val store = session.store
     private val http = session.http
     private val json = Json { ignoreUnknownKeys = true }
-    val sleepLogsFlow = store.sleepLogsFlow
-    val sleepSnapshotFlow = store.snapshotFlow
+    private val zoneFlow = SleepLogZone.zoneFlow(context)
+    // Sleep times follow the phone's current zone; the store keeps them as recorded.
+    val sleepLogsFlow = combine(store.sleepLogsFlow, zoneFlow) { logs, zone -> SleepLogZone.toZone(logs, zone) }
+    val sleepSnapshotFlow = combine(store.snapshotFlow, zoneFlow) { snapshot, zone ->
+        snapshot.copy(logs = SleepLogZone.toZone(snapshot.logs, zone))
+    }
     val statusFlow = store.statusFlow
     val authFlow = store.credentialsFlow
     val metricsFlow = store.metricsFlow
@@ -29,7 +35,7 @@ class FitbitManager(private val context: Context) : ExerciseDataSource {
 
     override suspend fun getSourceInfo() = if (store.credentials().provider == "google_health") "Google Health API" else "Fitbit Web API"
     suspend fun isLoggedIn() = store.credentials().accessToken.isNotBlank()
-    suspend fun getLastSleepLogs() = store.snapshot().logs
+    suspend fun getLastSleepLogs() = SleepLogZone.toZone(store.snapshot().logs, ZoneId.systemDefault())
     suspend fun saveMetrics(bathyphase: Double?, efficiency: Double, sleepNeed: Double) = store.saveMetrics(bathyphase, efficiency, sleepNeed)
 
     suspend fun getAuthUrl(): String {
@@ -118,7 +124,7 @@ class FitbitManager(private val context: Context) : ExerciseDataSource {
     suspend fun refreshMetrics() {
         val settings = SettingsManager(context).modelSettingsFlow.first()
         val snapshot = store.snapshot()
-        val mainLogs = snapshot.logs.filter { it.isMainSleep }
+        val mainLogs = SleepLogZone.toZone(snapshot.logs, ZoneId.systemDefault()).filter { it.isMainSleep }
         mainLogs.maxByOrNull { it.endTime }?.let { main ->
             val efficiency = mainLogs.map { if (it.timeInBed > 0) it.minutesAsleep.toDouble() / it.timeInBed else .92 }.average()
             val hr = fetchHeartRateIntraday(main.startTime, main.endTime)

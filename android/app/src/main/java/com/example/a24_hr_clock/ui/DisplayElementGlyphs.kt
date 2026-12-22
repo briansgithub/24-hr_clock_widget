@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -129,6 +130,34 @@ fun GlyphSunMoon(modifier: Modifier = Modifier) {
             color = ePaint,
             topLeft = Offset(moon.x - eWidth, moon.y - moonR),
             size = Size(eWidth * 2, moonR * 2)
+        )
+    }
+}
+
+@Composable
+fun GlyphHorizonBloom(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(40.dp)) {
+        val cy = size.height * 0.56f
+        val sunCenter = Offset(size.width * 0.5f, cy - 2f)
+        val glowR = size.minDimension * 0.44f
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to Color(0x99F2300C),
+                0.55f to Color(0x44FF9850),
+                1f to Color.Transparent,
+                center = sunCenter,
+                radius = glowR
+            ),
+            radius = glowR,
+            center = sunCenter
+        )
+        drawCircle(Color(0xFFF2300C), size.minDimension * 0.17f, sunCenter)
+        drawLine(
+            color = Color(0xCCFFA860),
+            start = Offset(size.width * 0.12f, cy + 5f),
+            end = Offset(size.width * 0.88f, cy + 5f),
+            strokeWidth = 2.4f,
+            cap = StrokeCap.Round
         )
     }
 }
@@ -388,33 +417,14 @@ fun GlyphGrogginess(modifier: Modifier = Modifier) {
     Canvas(modifier.size(40.dp)) {
         val r = min(size.width, size.height) / 2f - 1f
         val c = Offset(size.width / 2f, size.height / 2f)
-        // ~6:00 AM start
         val start = hourToCanvasDegrees(6.0)
         val sweep = (1.5 * 15.0 + 0.5).toFloat()
-        drawArc(
-            color = Color(0xCC4B5578),
-            startAngle = start,
-            sweepAngle = sweep * 0.45f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
-        drawArc(
-            color = Color(0x887282A6),
-            startAngle = start + sweep * 0.4f,
-            sweepAngle = sweep * 0.35f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
-        drawArc(
-            color = Color(0x4494A3B8),
-            startAngle = start + sweep * 0.7f,
-            sweepAngle = sweep * 0.3f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
+        val tl = Offset(c.x - r, c.y - r)
+        val sz = Size(r * 2, r * 2)
+        drawArc(Color(0xC7121212), start, sweep * 0.40f, true, tl, sz)
+        drawArc(Color(0x804A4A4A), start + sweep * 0.36f, sweep * 0.36f, true, tl, sz)
+        drawArc(Color(0x38C3C3C3), start + sweep * 0.68f, sweep * 0.32f, true, tl, sz)
+        drawArc(Color(0x70EBEBEB), start, sweep * 0.7f, false, tl, sz, style = Stroke(1.5f))
     }
 }
 
@@ -423,33 +433,14 @@ fun GlyphWindDown(modifier: Modifier = Modifier) {
     Canvas(modifier.size(40.dp)) {
         val r = min(size.width, size.height) / 2f - 1f
         val c = Offset(size.width / 2f, size.height / 2f)
-        // ~8:00 PM (20:00) start — translucent indigo dusk fade into sleep
         val start = hourToCanvasDegrees(20.0)
         val sweep = (1.5 * 15.0 + 0.5).toFloat()
-        drawArc(
-            color = Color(0x444F46A8),
-            startAngle = start,
-            sweepAngle = sweep * 0.35f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
-        drawArc(
-            color = Color(0x884F46A8),
-            startAngle = start + sweep * 0.3f,
-            sweepAngle = sweep * 0.35f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
-        drawArc(
-            color = Color(0xCC463EB0),
-            startAngle = start + sweep * 0.6f,
-            sweepAngle = sweep * 0.4f,
-            useCenter = true,
-            topLeft = Offset(c.x - r, c.y - r),
-            size = Size(r * 2, r * 2)
-        )
+        val tl = Offset(c.x - r, c.y - r)
+        val sz = Size(r * 2, r * 2)
+        drawArc(Color(0x38C3C3C3), start, sweep * 0.32f, true, tl, sz)
+        drawArc(Color(0x804A4A4A), start + sweep * 0.28f, sweep * 0.36f, true, tl, sz)
+        drawArc(Color(0xC7121212), start + sweep * 0.60f, sweep * 0.40f, true, tl, sz)
+        drawArc(Color(0x70EBEBEB), start + sweep * 0.3f, sweep * 0.7f, false, tl, sz, style = Stroke(1.5f))
     }
 }
 

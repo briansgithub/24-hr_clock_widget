@@ -21,6 +21,12 @@ dependencyResolutionManagement {
 
 rootProject.name = "24-hr-clock-hub"
 
+// Shared pure-Kotlin domain, math, sync, and visual-style module
+include(":shared")
+
+// Cross-platform Compose Multiplatform Desktop widget
+include(":desktop")
+
 // Include the Android App
 include(":app")
 project(":app").projectDir = file("android/app")

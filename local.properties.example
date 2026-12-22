@@ -7,6 +7,7 @@ FITBIT_CLIENT_SECRET=YOUR_CLIENT_SECRET_HERE
 
 # Optional free silent push relay. Blank values keep ordinary polling enabled.
 SLEEP_RELAY_URL=
+EVENTS_SYNC_TOKEN=
 FIREBASE_APP_ID=
 FIREBASE_API_KEY=
 FIREBASE_SENDER_ID=
