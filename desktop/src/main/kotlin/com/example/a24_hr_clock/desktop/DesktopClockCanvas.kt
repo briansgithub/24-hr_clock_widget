@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -600,8 +602,10 @@ private fun DrawScope.drawSleepStageCurve(
 }
 
 /**
- * Graphite & Silver Haze gradient wedge shared symmetrically by Wind-down (rampIn = true)
- * and Grogginess (rampIn = false), with soft inner-pivot radial breathing and tapered silver rim.
+ * Seamless GPU-shaded Graphite & Silver Haze gradient wedge shared symmetrically by
+ * Wind-down (rampIn = true) and Grogginess (rampIn = false).
+ * Uses a single continuous SweepGradient + DstIn RadialGradient mask inside saveLayer
+ * so zero radial banding/fan lines ever appear at any window scale.
  */
 private fun DrawScope.drawSleepTransitionWedge(
     center: Offset,
@@ -611,56 +615,81 @@ private fun DrawScope.drawSleepTransitionWedge(
     rampIn: Boolean
 ) {
     if (durationHours <= 0.05) return
-    val slices = 36
     val totalSweep = (durationHours * 15.0).toFloat()
+    val tEnd = (totalSweep / 360f).coerceIn(0.005f, 0.90f)
     val startDeg = ClockVisualStyle.hourToCanvasDegrees(startHour)
     val topLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(radius * 2f, radius * 2f)
-    val overlapDeg = 0.45f
+    val layerRect = androidx.compose.ui.geometry.Rect(
+        center.x - radius - 4f,
+        center.y - radius - 4f,
+        center.x + radius + 4f,
+        center.y + radius + 4f
+    )
 
-    for (i in 0 until slices) {
-        val t0 = i.toFloat() / slices
-        val t1 = (i + 1).toFloat() / slices
-        val tm = (t0 + t1) * 0.5
-        val intensity = if (rampIn) tm else (1.0 - tm)
-        val argb = ClockVisualStyle.sleepTransitionWedgeColor(intensity)
-        val alpha = ((argb ushr 24) and 0xFF) / 255f
-        if (alpha < 0.004f) continue
-        val baseColor = Color(argb)
-        val innerColor = baseColor.copy(alpha = alpha * ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE)
-        val midColor = baseColor.copy(alpha = alpha * 0.92f)
+    val c0 = Color(ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.00 else 1.00))
+    val c1 = Color(ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.32 else 0.68))
+    val c2 = Color(ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.68 else 0.32))
+    val c3 = Color(ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 1.00 else 0.00))
+    val guardStop = (tEnd + 0.03f).coerceAtMost(0.96f)
 
+    // Pass 1: Continuous angular SweepGradient + continuous radial inner-pivot softness mask
+    val canvas = drawContext.canvas
+    canvas.saveLayer(layerRect, Paint())
+    rotate(degrees = startDeg, pivot = center) {
         drawArc(
-            brush = Brush.radialGradient(
-                0.16f to innerColor,
-                0.68f to midColor,
-                1f to baseColor,
-                center = center,
-                radius = radius
+            brush = Brush.sweepGradient(
+                0f to c0,
+                (tEnd * 0.32f) to c1,
+                (tEnd * 0.68f) to c2,
+                tEnd to c3,
+                guardStop to c3,
+                1f to c0,
+                center = center
             ),
-            startAngle = startDeg + totalSweep * t0,
-            sweepAngle = totalSweep * (t1 - t0) + overlapDeg,
+            startAngle = 0f,
+            sweepAngle = totalSweep,
             useCenter = true,
             topLeft = topLeft,
             size = arcSize
         )
     }
+    drawCircle(
+        brush = Brush.radialGradient(
+            0.16f to Color.White.copy(alpha = ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE),
+            0.68f to Color.White.copy(alpha = 0.92f),
+            1.00f to Color.White,
+            center = center,
+            radius = radius
+        ),
+        radius = radius,
+        center = center,
+        blendMode = BlendMode.DstIn
+    )
+    canvas.restore()
 
-    // Tapered silver rim hairline along the 0.85R outer edge
-    val rimSteps = 24
-    val rimStroke = max(1.3f, radius * 0.014f)
+    // Pass 2: Single continuous tapered silver rim hairline along the 0.85R outer edge
     val rimBase = Color((0xFF shl 24) or ClockVisualStyle.SLEEP_TRANSITION_RIM_RGB)
-    for (i in 0 until rimSteps) {
-        val t0 = i.toFloat() / rimSteps
-        val t1 = (i + 1).toFloat() / rimSteps
-        val tm = (t0 + t1) * 0.5
-        val intensity = if (rampIn) tm else (1.0 - tm)
-        val rimAlpha = (ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA * intensity.pow(1.5)).toFloat()
-        if (rimAlpha < 0.01f) continue
+    val maxA = ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA
+    val r0 = rimBase.copy(alpha = if (rampIn) 0f else maxA)
+    val r1 = rimBase.copy(alpha = if (rampIn) maxA * 0.18f else maxA * 0.56f)
+    val r2 = rimBase.copy(alpha = if (rampIn) maxA * 0.56f else maxA * 0.18f)
+    val r3 = rimBase.copy(alpha = if (rampIn) maxA else 0f)
+    val rimStroke = max(1.3f, radius * 0.014f)
+
+    rotate(degrees = startDeg, pivot = center) {
         drawArc(
-            color = rimBase.copy(alpha = rimAlpha),
-            startAngle = startDeg + totalSweep * t0,
-            sweepAngle = totalSweep * (t1 - t0) + 0.4f,
+            brush = Brush.sweepGradient(
+                0f to r0,
+                (tEnd * 0.32f) to r1,
+                (tEnd * 0.68f) to r2,
+                tEnd to r3,
+                guardStop to r3,
+                1f to r0,
+                center = center
+            ),
+            startAngle = 0f,
+            sweepAngle = totalSweep,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,

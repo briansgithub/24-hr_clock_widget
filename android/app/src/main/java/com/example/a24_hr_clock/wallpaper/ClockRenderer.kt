@@ -1800,46 +1800,61 @@ class ClockRenderer {
     ) {
         val rimR = radius * 0.85f
         val rect = RectF(cx - rimR, cy - rimR, cx + rimR, cy + rimR)
-        val slices = 36
-        val overlap = 0.45f
+        val tEnd = (sweepAngleDeg / 360f).coerceIn(0.005f, 0.90f)
+        val guardStop = (tEnd + 0.03f).coerceAtMost(0.96f)
+
+        val c0 = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.00 else 1.00)
+        val c1 = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.32 else 0.68)
+        val c2 = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 0.68 else 0.32)
+        val c3 = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(if (rampIn) 1.00 else 0.00)
+
+        // Pass 1: Continuous SweepGradient + DstIn RadialGradient mask in a single offscreen layer (zero stripes)
+        val layerBounds = RectF(cx - rimR - 4f, cy - rimR - 4f, cx + rimR + 4f, cy + rimR + 4f)
+        val saveCount = canvas.saveLayer(layerBounds, null)
+        val sweepShader = SweepGradient(
+            cx, cy,
+            intArrayOf(c0, c1, c2, c3, c3, c0),
+            floatArrayOf(0f, tEnd * 0.32f, tEnd * 0.68f, tEnd, guardStop, 1f)
+        )
+        val matrix = Matrix().apply { postRotate(startAngleDeg, cx, cy) }
+        sweepShader.setLocalMatrix(matrix)
+        paint.shader = sweepShader
         paint.alpha = 255
-        for (i in 0 until slices) {
-            val t0 = i.toFloat() / slices
-            val t1 = (i + 1).toFloat() / slices
-            val tm = (t0 + t1) * 0.5
-            val intensity = if (rampIn) tm else (1.0 - tm)
-            val argb = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(intensity)
-            val a = (argb ushr 24) and 0xFF
-            if (a < 2) continue
-            val rgb = argb and 0x00FFFFFF
-            val innerA = (a * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE).toInt()
-            val midA = (a * 0.92f).toInt()
-            paint.shader = RadialGradient(
+        canvas.drawArc(rect, startAngleDeg, sweepAngleDeg, true, paint)
+        paint.shader = null
+
+        val innerAlpha = (255f * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE).toInt()
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            shader = RadialGradient(
                 cx, cy, rimR,
-                intArrayOf((innerA shl 24) or rgb, (midA shl 24) or rgb, argb),
+                intArrayOf((innerAlpha shl 24) or 0x00FFFFFF, (235 shl 24) or 0x00FFFFFF, 0xFFFFFFFF.toInt()),
                 floatArrayOf(0.16f, 0.68f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawArc(rect, startAngleDeg + sweepAngleDeg * t0, sweepAngleDeg * (t1 - t0) + overlap, true, paint)
         }
-        paint.shader = null
+        canvas.drawCircle(cx, cy, rimR, maskPaint)
+        canvas.restoreToCount(saveCount)
 
+        // Pass 2: Single continuous tapered silver rim hairline along the 0.85R outer edge
+        val rimRgb = com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_RGB
+        val maxA = 255f * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA
+        val r0 = ((if (rampIn) 0 else maxA.toInt()) shl 24) or rimRgb
+        val r1 = (((if (rampIn) maxA * 0.18f else maxA * 0.56f).toInt()) shl 24) or rimRgb
+        val r2 = (((if (rampIn) maxA * 0.56f else maxA * 0.18f).toInt()) shl 24) or rimRgb
+        val r3 = ((if (rampIn) maxA.toInt() else 0) shl 24) or rimRgb
+        val rimShader = SweepGradient(
+            cx, cy,
+            intArrayOf(r0, r1, r2, r3, r3, r0),
+            floatArrayOf(0f, tEnd * 0.32f, tEnd * 0.68f, tEnd, guardStop, 1f)
+        ).apply { setLocalMatrix(matrix) }
         val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = max(1.4f, rimR * 0.014f)
             strokeCap = Paint.Cap.BUTT
+            shader = rimShader
         }
-        val rimSteps = 24
-        for (i in 0 until rimSteps) {
-            val t0 = i.toFloat() / rimSteps
-            val t1 = (i + 1).toFloat() / rimSteps
-            val tm = (t0 + t1) * 0.5
-            val intensity = if (rampIn) tm else (1.0 - tm)
-            val rimAlpha = (255f * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA * intensity.pow(1.5)).toInt().coerceIn(0, 255)
-            if (rimAlpha < 3) continue
-            rimPaint.color = (rimAlpha shl 24) or com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_RGB
-            canvas.drawArc(rect, startAngleDeg + sweepAngleDeg * t0, sweepAngleDeg * (t1 - t0) + 0.4f, false, rimPaint)
-        }
+        canvas.drawArc(rect, startAngleDeg, sweepAngleDeg, false, rimPaint)
     }
 
     private fun drawGrogginessArc(

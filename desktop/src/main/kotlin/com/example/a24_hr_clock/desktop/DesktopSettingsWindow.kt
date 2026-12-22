@@ -296,8 +296,8 @@ private fun DisplayTab(
             Text("Size ${prefs.windowSize}px", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.width(74.dp))
             Slider(
                 value = prefs.windowSize.toFloat(),
-                onValueChange = { onUpdatePrefs(prefs.copy(windowSize = it.roundToInt().coerceIn(180, 720))) },
-                valueRange = 180f..720f,
+                onValueChange = { onUpdatePrefs(prefs.copy(windowSize = it.roundToInt().coerceIn(180, 960))) },
+                valueRange = 180f..960f,
                 modifier = Modifier.weight(1f).height(28.dp)
             )
         }
