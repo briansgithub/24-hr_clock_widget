@@ -60,6 +60,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -235,23 +236,27 @@ fun DesktopClockCanvas(
                 drawSleepStageCurve(center, radius, activeSleep, model.modelSettings.includeNaps)
             }
             if (settings.showGrogginess && mainSleep != null) {
-                drawHourWedge(
+                drawSleepTransitionWedge(
                     center = center,
                     radius = radius * 0.85f,
                     startHour = wakeHour,
                     durationHours = model.modelSettings.tauInertia,
-                    color = Color(ClockVisualStyle.GROGGINESS_FILL)
+                    rampIn = false
                 )
             }
             if (settings.showWindDown && mainSleep != null) {
-                val sleepStart = parseHour(mainSleep.startTime)
+                var sleepStart = parseHour(mainSleep.startTime)
+                if (!settings.showTotalBedtime && sleepStart != null) {
+                    val endH = parseHour(mainSleep.endTime)
+                    if (endH != null) sleepStart = (endH - mainSleep.minutesAsleep / 60.0).mod(24.0)
+                }
                 if (sleepStart != null) {
-                    drawHourWedge(
+                    drawSleepTransitionWedge(
                         center = center,
                         radius = radius * 0.85f,
                         startHour = (sleepStart - 1.5 + 24.0) % 24.0,
                         durationHours = 1.5,
-                        color = Color(ClockVisualStyle.WIND_DOWN_FILL)
+                        rampIn = true
                     )
                 }
             }
@@ -591,22 +596,74 @@ private fun DrawScope.drawSleepStageCurve(
     }
 }
 
-private fun DrawScope.drawHourWedge(
+/**
+ * Graphite & Silver Haze gradient wedge shared symmetrically by Wind-down (rampIn = true)
+ * and Grogginess (rampIn = false), with soft inner-pivot radial breathing and tapered silver rim.
+ */
+private fun DrawScope.drawSleepTransitionWedge(
     center: Offset,
     radius: Float,
     startHour: Double,
     durationHours: Double,
-    color: Color
+    rampIn: Boolean
 ) {
     if (durationHours <= 0.05) return
-    drawArc(
-        color = color,
-        startAngle = ClockVisualStyle.hourToCanvasDegrees(startHour),
-        sweepAngle = (durationHours * 15.0).toFloat(),
-        useCenter = true,
-        topLeft = Offset(center.x - radius, center.y - radius),
-        size = Size(radius * 2f, radius * 2f)
-    )
+    val slices = 36
+    val totalSweep = (durationHours * 15.0).toFloat()
+    val startDeg = ClockVisualStyle.hourToCanvasDegrees(startHour)
+    val topLeft = Offset(center.x - radius, center.y - radius)
+    val arcSize = Size(radius * 2f, radius * 2f)
+    val overlapDeg = 0.45f
+
+    for (i in 0 until slices) {
+        val t0 = i.toFloat() / slices
+        val t1 = (i + 1).toFloat() / slices
+        val tm = (t0 + t1) * 0.5
+        val intensity = if (rampIn) tm else (1.0 - tm)
+        val argb = ClockVisualStyle.sleepTransitionWedgeColor(intensity)
+        val alpha = ((argb ushr 24) and 0xFF) / 255f
+        if (alpha < 0.004f) continue
+        val baseColor = Color(argb)
+        val innerColor = baseColor.copy(alpha = alpha * ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE)
+        val midColor = baseColor.copy(alpha = alpha * 0.92f)
+
+        drawArc(
+            brush = Brush.radialGradient(
+                0.16f to innerColor,
+                0.68f to midColor,
+                1f to baseColor,
+                center = center,
+                radius = radius
+            ),
+            startAngle = startDeg + totalSweep * t0,
+            sweepAngle = totalSweep * (t1 - t0) + overlapDeg,
+            useCenter = true,
+            topLeft = topLeft,
+            size = arcSize
+        )
+    }
+
+    // Tapered silver rim hairline along the 0.85R outer edge
+    val rimSteps = 24
+    val rimStroke = max(1.3f, radius * 0.014f)
+    val rimBase = Color((0xFF shl 24) or ClockVisualStyle.SLEEP_TRANSITION_RIM_RGB)
+    for (i in 0 until rimSteps) {
+        val t0 = i.toFloat() / rimSteps
+        val t1 = (i + 1).toFloat() / rimSteps
+        val tm = (t0 + t1) * 0.5
+        val intensity = if (rampIn) tm else (1.0 - tm)
+        val rimAlpha = (ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA * intensity.pow(1.5)).toFloat()
+        if (rimAlpha < 0.01f) continue
+        drawArc(
+            color = rimBase.copy(alpha = rimAlpha),
+            startAngle = startDeg + totalSweep * t0,
+            sweepAngle = totalSweep * (t1 - t0) + 0.4f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = rimStroke, cap = StrokeCap.Butt)
+        )
+    }
 }
 
 private fun DrawScope.drawTaskWedges(

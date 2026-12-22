@@ -1787,6 +1787,60 @@ class ClockRenderer {
         return stops.last().second
     }
 
+    private fun drawSleepTransitionWedge(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        startAngleDeg: Float,
+        sweepAngleDeg: Float,
+        rampIn: Boolean,
+        paint: Paint
+    ) {
+        val rimR = radius * 0.85f
+        val rect = RectF(cx - rimR, cy - rimR, cx + rimR, cy + rimR)
+        val slices = 36
+        val overlap = 0.45f
+        paint.alpha = 255
+        for (i in 0 until slices) {
+            val t0 = i.toFloat() / slices
+            val t1 = (i + 1).toFloat() / slices
+            val tm = (t0 + t1) * 0.5
+            val intensity = if (rampIn) tm else (1.0 - tm)
+            val argb = com.example.a24_hr_clock.render.ClockVisualStyle.sleepTransitionWedgeColor(intensity)
+            val a = (argb ushr 24) and 0xFF
+            if (a < 2) continue
+            val rgb = argb and 0x00FFFFFF
+            val innerA = (a * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_INNER_FADE).toInt()
+            val midA = (a * 0.92f).toInt()
+            paint.shader = RadialGradient(
+                cx, cy, rimR,
+                intArrayOf((innerA shl 24) or rgb, (midA shl 24) or rgb, argb),
+                floatArrayOf(0.16f, 0.68f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawArc(rect, startAngleDeg + sweepAngleDeg * t0, sweepAngleDeg * (t1 - t0) + overlap, true, paint)
+        }
+        paint.shader = null
+
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = max(1.4f, rimR * 0.014f)
+            strokeCap = Paint.Cap.BUTT
+        }
+        val rimSteps = 24
+        for (i in 0 until rimSteps) {
+            val t0 = i.toFloat() / rimSteps
+            val t1 = (i + 1).toFloat() / rimSteps
+            val tm = (t0 + t1) * 0.5
+            val intensity = if (rampIn) tm else (1.0 - tm)
+            val rimAlpha = (255f * com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_MAX_ALPHA * intensity.pow(1.5)).toInt().coerceIn(0, 255)
+            if (rimAlpha < 3) continue
+            rimPaint.color = (rimAlpha shl 24) or com.example.a24_hr_clock.render.ClockVisualStyle.SLEEP_TRANSITION_RIM_RGB
+            canvas.drawArc(rect, startAngleDeg + sweepAngleDeg * t0, sweepAngleDeg * (t1 - t0) + 0.4f, false, rimPaint)
+        }
+    }
+
     private fun drawGrogginessArc(
         canvas: Canvas,
         cx: Float,
@@ -1795,38 +1849,12 @@ class ClockRenderer {
         targetLogs: List<com.example.a24_hr_clock.logic.SleepLogEntry>
     ) {
         val mainSleep = targetLogs.filter { it.isMainSleep }.maxByOrNull { it.dateOfSleep } ?: return
-
         try {
             val endDt = java.time.LocalDateTime.parse(mainSleep.endTime.replace("Z", ""))
             val wakeHour = endDt.hour + endDt.minute / 60.0 + endDt.second / 3600.0
-
-            val originalStartAngle = (wakeHour - 18.0) * 15.0
-            val startAngle = originalStartAngle - 0.5
-            val sweepAngle = 1.5 * 15.0 + 0.5
-
-            val margin = radius * 0.15f
-            val rect = RectF(cx - (radius - margin), cy - (radius - margin), cx + (radius - margin), cy + (radius - margin))
-
-            // Smooth atmospheric sleep-inertia mist dissolving cleanly into daylight
-            val startHaze = Color.parseColor("#A84B5578")
-            val midHaze = Color.parseColor("#547282A6")
-            val endClear = Color.parseColor("#0694A3B8")
-            val tEnd = (sweepAngle / 360f).toFloat()
-
-            val shader = SweepGradient(
-                cx, cy,
-                intArrayOf(startHaze, midHaze, endClear, endClear, startHaze),
-                floatArrayOf(0f, tEnd * 0.45f, tEnd, 0.96f, 1f)
-            )
-
-            val matrix = Matrix()
-            matrix.postRotate(originalStartAngle.toFloat(), cx, cy)
-            shader.setLocalMatrix(matrix)
-
-            grogginessArcPaint.shader = shader
-            grogginessArcPaint.alpha = 255
-            canvas.drawArc(rect, startAngle.toFloat(), sweepAngle.toFloat(), true, grogginessArcPaint)
-            grogginessArcPaint.shader = null
+            val startAngle = ((wakeHour - 18.0) * 15.0 - 0.5).toFloat()
+            val sweepAngle = (1.5 * 15.0 + 0.5).toFloat()
+            drawSleepTransitionWedge(canvas, cx, cy, radius, startAngle, sweepAngle, rampIn = false, paint = grogginessArcPaint)
         } catch (e: Exception) {}
     }
 
@@ -1839,45 +1867,17 @@ class ClockRenderer {
         showTotalBedtime: Boolean
     ) {
         val mainSleep = targetLogs.filter { it.isMainSleep }.maxByOrNull { it.dateOfSleep } ?: return
-
         try {
             val startDt = java.time.LocalDateTime.parse(mainSleep.startTime.replace("Z", ""))
             val endDt = java.time.LocalDateTime.parse(mainSleep.endTime.replace("Z", ""))
-
             var asleepHour = startDt.hour + startDt.minute / 60.0 + startDt.second / 3600.0
             if (!showTotalBedtime) {
                 val eH = endDt.hour + endDt.minute / 60.0 + endDt.second / 3600.0
                 asleepHour = (eH - mainSleep.minutesAsleep / 60.0).mod(24.0)
             }
-
-            // 90 minutes before the indigo sleep wedge; gentle translucent dusk ramp into sleep
-            val asleepAngle = (asleepHour - 18.0) * 15.0
-            val originalStartAngle = asleepAngle - 1.5 * 15.0
-            val startAngle = originalStartAngle
-            val sweepAngle = 1.5 * 15.0 + 0.5
-
-            val margin = radius * 0.15f
-            val rect = RectF(cx - (radius - margin), cy - (radius - margin), cx + (radius - margin), cy + (radius - margin))
-
-            val startMist = Color.parseColor("#0A4F46A8")
-            val midMist = Color.parseColor("#4D4F46A8")
-            val endDusk = Color.parseColor("#A6463EB0")
-            val tEnd = (sweepAngle / 360f).toFloat()
-
-            val shader = SweepGradient(
-                cx, cy,
-                intArrayOf(startMist, midMist, endDusk, endDusk, startMist),
-                floatArrayOf(0f, tEnd * 0.55f, tEnd, (tEnd + 0.04f).coerceAtMost(0.96f), 1f)
-            )
-
-            val matrix = Matrix()
-            matrix.postRotate(originalStartAngle.toFloat(), cx, cy)
-            shader.setLocalMatrix(matrix)
-
-            windDownArcPaint.shader = shader
-            windDownArcPaint.alpha = 255
-            canvas.drawArc(rect, startAngle.toFloat(), sweepAngle.toFloat(), true, windDownArcPaint)
-            windDownArcPaint.shader = null
+            val startAngle = ((asleepHour - 18.0) * 15.0 - 1.5 * 15.0).toFloat()
+            val sweepAngle = (1.5 * 15.0 + 0.5).toFloat()
+            drawSleepTransitionWedge(canvas, cx, cy, radius, startAngle, sweepAngle, rampIn = true, paint = windDownArcPaint)
         } catch (e: Exception) {}
     }
 

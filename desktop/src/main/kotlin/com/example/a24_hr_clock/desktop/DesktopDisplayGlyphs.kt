@@ -165,9 +165,9 @@ fun DesktopGlyphSleepGroup(modifier: Modifier = Modifier) {
         val r = min(size.width, size.height) * 0.44f
         val topLeft = Offset(c.x - r, c.y - r)
         val arcSize = Size(r * 2f, r * 2f)
-        drawArc(Color(0x664F46A8), hourDeg(21.5), 22.5f, true, topLeft, arcSize)
+        drawArc(Color(0x99303030), hourDeg(21.5), 22.5f, true, topLeft, arcSize)
         drawArc(SleepPurple, hourDeg(23.0), 115f, true, topLeft, arcSize)
-        drawArc(Color(0x7794A3B8), hourDeg(6.6), 22.5f, true, topLeft, arcSize)
+        drawArc(Color(0x99303030), hourDeg(6.6), 22.5f, true, topLeft, arcSize)
     }
 }
 
@@ -258,9 +258,10 @@ fun DesktopGlyphGrogginess(modifier: Modifier = Modifier) {
         val sweep = 28f
         val tl = Offset(c.x - r, c.y - r)
         val sz = Size(r * 2f, r * 2f)
-        drawArc(Color(0xCC4B5578), start, sweep * 0.45f, true, tl, sz)
-        drawArc(Color(0x887282A6), start + sweep * 0.4f, sweep * 0.35f, true, tl, sz)
-        drawArc(Color(0x4494A3B8), start + sweep * 0.7f, sweep * 0.3f, true, tl, sz)
+        drawArc(Color(0xC7121212), start, sweep * 0.40f, true, tl, sz)
+        drawArc(Color(0x804A4A4A), start + sweep * 0.36f, sweep * 0.36f, true, tl, sz)
+        drawArc(Color(0x38C3C3C3), start + sweep * 0.68f, sweep * 0.32f, true, tl, sz)
+        drawArc(Color(0x70EBEBEB), start, sweep * 0.7f, false, tl, sz, style = Stroke(1.3f))
     }
 }
 
@@ -273,9 +274,10 @@ fun DesktopGlyphWindDown(modifier: Modifier = Modifier) {
         val sweep = 28f
         val tl = Offset(c.x - r, c.y - r)
         val sz = Size(r * 2f, r * 2f)
-        drawArc(Color(0x444F46A8), start, sweep * 0.35f, true, tl, sz)
-        drawArc(Color(0x884F46A8), start + sweep * 0.3f, sweep * 0.35f, true, tl, sz)
-        drawArc(Color(0xCC463EB0), start + sweep * 0.6f, sweep * 0.4f, true, tl, sz)
+        drawArc(Color(0x38C3C3C3), start, sweep * 0.32f, true, tl, sz)
+        drawArc(Color(0x804A4A4A), start + sweep * 0.28f, sweep * 0.36f, true, tl, sz)
+        drawArc(Color(0xC7121212), start + sweep * 0.60f, sweep * 0.40f, true, tl, sz)
+        drawArc(Color(0x70EBEBEB), start + sweep * 0.3f, sweep * 0.7f, false, tl, sz, style = Stroke(1.3f))
     }
 }
 

@@ -150,6 +150,38 @@ object ClockVisualStyle {
         return ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
     }
 
+    const val SLEEP_TRANSITION_RIM_RGB: Int = 0x00EBEBEB
+    const val SLEEP_TRANSITION_RIM_MAX_ALPHA: Float = 0.44f
+    const val SLEEP_TRANSITION_INNER_FADE: Float = 0.30f
+
+    /**
+     * Option 2 (Graphite & Silver Haze) canonical ARGB color for both Wind-down and Grogginess wedges.
+     * [intensity] = 0.0 at the outer/open edge, 1.0 at the sleep-wedge seam.
+     */
+    fun sleepTransitionWedgeColor(intensity: Double): Int {
+        val stops = listOf(
+            0.00 to intArrayOf(245, 245, 245, 0),
+            0.32 to intArrayOf(195, 195, 195, 56),
+            0.68 to intArrayOf(74, 74, 74, 128),
+            1.00 to intArrayOf(18, 18, 18, 199)
+        )
+        val u = intensity.coerceIn(0.0, 1.0)
+        for (i in 1 until stops.size) {
+            if (u <= stops[i].first) {
+                val (t0, c0) = stops[i - 1]
+                val (t1, c1) = stops[i]
+                val f = ((u - t0) / (t1 - t0)).coerceIn(0.0, 1.0)
+                val r = (c0[0] + (c1[0] - c0[0]) * f).toInt()
+                val g = (c0[1] + (c1[1] - c0[1]) * f).toInt()
+                val b = (c0[2] + (c1[2] - c0[2]) * f).toInt()
+                val a = (c0[3] + (c1[3] - c0[3]) * f).toInt()
+                return ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+            }
+        }
+        val last = stops.last().second
+        return ((last[3] and 0xFF) shl 24) or ((last[0] and 0xFF) shl 16) or ((last[1] and 0xFF) shl 8) or (last[2] and 0xFF)
+    }
+
     /** Convert 24-hour clock hour (0.0 = bottom/midnight, 6.0 = left, 12.0 = top, 18.0 = right/0°) to canvas degrees. */
     fun hourToCanvasDegrees(hour: Double): Float = ((hour - 18.0) * 15.0).toFloat()
 }
