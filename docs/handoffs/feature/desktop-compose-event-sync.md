@@ -2,14 +2,14 @@
 
 ## Identity
 
-- Tip: `6cf5371` + uncommitted implementation — Desktop Compose widget & Pixel 9 Pro event/task sync
+- Tip: `1dd2a5a` — Increase Grogginess wedge arc sweep by 1.5x on Desktop and Android
 - Parent/base: `main` at `6cf5371`
-- Upstream: none
+- Upstream: `origin/feature/desktop-compose-event-sync`
 - Role: feature
 - Worktree: `C:\Users\user1\Desktop\Projects\_worktrees\24-hr_clock_widget\feature-desktop-compose-event-sync`
-- Owned paths: `relay/`, `shared/`, `desktop/`, `android/app/` (sync publisher, calendar raw-event exposure, `:shared` dependency), `gradle/libs.versions.toml`, `build.gradle.kts`, `settings.gradle.kts`, `local.properties.example`, `README.md`, and this branch's handoff/index records.
+- Owned paths: `relay/`, `shared/`, `desktop/`, `android/app/` (sync publisher, calendar raw-event exposure, `:shared` dependency, wedge gradient parity), `gradle/libs.versions.toml`, `build.gradle.kts`, `settings.gradle.kts`, `local.properties.example`, `README.md`, and this branch's handoff/index records.
 - History: [desktop-compose-event-sync.history.md](desktop-compose-event-sync.history.md)
-- Last verified: `2026-12-18`
+- Last verified: `2026-12-22`
 
 ## Goal and scope
 
@@ -20,17 +20,20 @@
 
 ## Changes since branch creation
 
-- `uncommitted`: Added `relay/migrations/0003_synced_events.sql`, `relay/src/events-sync.ts`, `relay/test/events-sync.test.ts`, and wired `/v1/events/snapshot` into `relay/src/index.ts`.
-- `uncommitted`: Extracted 17 pure-Kotlin domain/math/health files plus `CalendarModels.kt` and `ClockSettingsModels.kt` into `:shared`, alongside `SyncedEventsModels.kt`, `EventsRelayClient.kt`, and `ClockVisualStyle.kt`.
-- `uncommitted`: Updated `CalendarManager` and `SharedCalendarFeed` to expose raw timed calendar events; added `EventsSyncPublisher` + `EventsSyncWorker` (default OFF for multi-phone safety, 2s debounce, SHA-256 content-hash dedup, WorkManager retry) and **PC Event Sync** controls in `MainActivity.kt`.
-- `uncommitted`: Added `:desktop` Compose Multiplatform 1.10.0 app (`Main.kt`, `DesktopClockCanvas.kt`, `DesktopEventsSyncManager.kt`, `DesktopConfigStore.kt`, `DesktopHealthManager.kt`, `DesktopHitTesting.kt`, `DesktopSettingsWindow.kt`, `BedtimeCountdownWindow.kt`, `DesktopEventsSyncTest.kt`) and updated `README.md`.
+- `304b528`: Added Cloudflare Worker `/v1/events/snapshot` sync (`0003_synced_events.sql`, `events-sync.ts`, Vitest suite), extracted `:shared` Kotlin JVM module, added Android `EventsSyncPublisher`, and built Compose Multiplatform `:desktop` widget.
+- `d3012ca`: Fixed desktop dial rendering parity (Cyan→Red-Orange energy curve, awake segments, vibrant sleep wedges + stage curve, 2-triangle phase markers, outer-orbit sun/moon) and jitter-free window resizing.
+- `62e9d10`: Added live day/night + real-time orange-hand system tray icon (`DesktopTrayIcon.kt`).
+- `41b06b7`: Added `sleepLogs` (with stages & awake periods) and `bathyphaseHour` to the Pixel 9 Pro → Relay → PC snapshot sync; deployed Cloudflare D1 migration + `EVENTS_SYNC_TOKEN` secret + Worker (`a57d653f`) and verified live sync on BigBoy (`4` events, `1` task, `16` sleep logs, bathyphase `7.27`).
+- `783ff3e`: Redesigned desktop Settings into compact Android-parity cards with bespoke `28.dp` display glyphs (`DesktopDisplayGlyphs.kt`) and normalized Cloudflare weak `W/` ETags.
+- `25ca74f`: Applied monochrome Graphite & Silver Haze gradient symmetrically to Wind-down and Grogginess wedges + glyphs on both Desktop and Android.
+- `1dd2a5a`: Increased Grogginess wedge arc sweep by `1.5×` (`2.25h` at default `tauInertia = 1.5h`) on both Desktop and Android.
 
 ## Current status
 
-- Working tree: dirty with verified implementation changes (awaiting owner review/authorization to commit, push, deploy relay, and install APK on Pixel 9 Pro).
-- Base relationship: branched from local `main` at `6cf5371`.
-- Validation: `relay` (`npm run check`, `npm test` 24/24, `npm run dry-run`), `:shared:test` (3/3), `:app:testDebugUnitTest` (167/167), `:app:assembleDebug`, `:desktop:compileKotlin`, and `:desktop:test` (3/3) all passed. `validate_handoffs.py --quiet` reported zero errors in the new handoff files and only a pre-existing `AGENTS.md` length violation from local `main` (already resolved on `origin/main`).
-- Risks/blockers: Live relay requires one-time `wrangler d1 migrations apply clock-sleep-relay --remote`, `wrangler secret put EVENTS_SYNC_TOKEN`, `npm run deploy`, and adding `EVENTS_SYNC_TOKEN` to `local.properties`.
+- Working tree: clean; ready to push and merge.
+- Base relationship: branched from local `main` at `6cf5371`, merged with `origin/main`.
+- Validation: `relay` (`tsc --noEmit`, 24/24 Vitest), `:shared:test`, `:app:testDebugUnitTest` (167/167), `:app:assembleDebug`, `:desktop:test`, `:desktop:createDistributable`, live Cloudflare deploy, Pixel 9 Pro ADB install, and BigBoy live desktop sync all verified.
+- Risks/blockers: Primary checkout `main` has uncommitted edits in `DisplayElementGlyphs.kt` and `ClockRenderer.kt`; awaiting owner choice to stash/merge into `main` or merge via PR.
 - Stashes: none.
 
 ## Next actions
