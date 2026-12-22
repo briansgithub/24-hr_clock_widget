@@ -240,7 +240,7 @@ fun DesktopClockCanvas(
                     center = center,
                     radius = radius * 0.85f,
                     startHour = wakeHour,
-                    durationHours = model.modelSettings.tauInertia,
+                    durationHours = model.modelSettings.tauInertia * 1.5,
                     rampIn = false
                 )
             }

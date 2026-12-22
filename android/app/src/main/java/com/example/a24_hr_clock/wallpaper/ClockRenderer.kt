@@ -1853,7 +1853,7 @@ class ClockRenderer {
             val endDt = java.time.LocalDateTime.parse(mainSleep.endTime.replace("Z", ""))
             val wakeHour = endDt.hour + endDt.minute / 60.0 + endDt.second / 3600.0
             val startAngle = ((wakeHour - 18.0) * 15.0 - 0.5).toFloat()
-            val sweepAngle = (1.5 * 15.0 + 0.5).toFloat()
+            val sweepAngle = (1.5 * 1.5 * 15.0 + 0.5).toFloat()
             drawSleepTransitionWedge(canvas, cx, cy, radius, startAngle, sweepAngle, rampIn = false, paint = grogginessArcPaint)
         } catch (e: Exception) {}
     }
