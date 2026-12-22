@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
@@ -188,6 +189,7 @@ private fun TaskTableRow(task: PlannedTask, onSave: (PlannedTask) -> Unit, onDel
     // keyboard sends Done; a blank name is never saved and reverts to the saved one.
     var name by rememberSaveable(task.id, task.name) { mutableStateOf(task.name) }
     val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
     fun commitName() {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) name = task.name
@@ -199,7 +201,14 @@ private fun TaskTableRow(task: PlannedTask, onSave: (PlannedTask) -> Unit, onDel
             Box(Modifier.weight(1f)) {
                 TableCell(name, { name = it }, "Task name", "Task name for ${task.name}",
                     "task-name-${task.id}", Modifier.fillMaxWidth(), name.isBlank(),
-                    color = Color(task.color), onDone = { commitName(); focus.clearFocus() },
+                    color = Color(task.color),
+                    colorTag = "task-color-${task.id}",
+                    colorDescription = "Change color for ${task.name}",
+                    onColorClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSave(task.withRandomColor())
+                    },
+                    onDone = { commitName(); focus.clearFocus() },
                     onFocusLost = { commitName() })
             }
             // Start keeps the duration; End changes the duration; Duration moves the end.
@@ -327,7 +336,9 @@ private fun DialPickerDialog(title: String, initial: Int, is24Hour: Boolean,
 private fun TableCell(
     value: String, onChange: (String) -> Unit, placeholder: String, description: String,
     tag: String, modifier: Modifier, error: Boolean = false, numeric: Boolean = false,
-    color: Color? = null, onDone: (() -> Unit)? = null, onFocusLost: (() -> Unit)? = null
+    color: Color? = null, colorTag: String? = null, colorDescription: String? = null,
+    onColorClick: (() -> Unit)? = null,
+    onDone: (() -> Unit)? = null, onFocusLost: (() -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val latestFocusLost by rememberUpdatedState(onFocusLost)
@@ -351,13 +362,35 @@ private fun TableCell(
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .background(scheme.surface, shape)
                 .border(1.dp, when { error -> scheme.error; focused -> scheme.primary; else -> scheme.outlineVariant }, shape)
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(start = if (color != null && onColorClick != null) 0.dp else 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (color != null) {
-                    Box(Modifier.size(8.dp).background(color, CircleShape))
-                    Spacer(Modifier.width(6.dp))
+                    if (onColorClick != null) {
+                        Box(
+                            Modifier
+                                .width(28.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                                .then(if (colorTag != null) Modifier.testTag(colorTag) else Modifier)
+                                .semantics {
+                                    if (colorDescription != null) contentDescription = colorDescription
+                                }
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onColorClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(11.dp)
+                                    .background(color, CircleShape)
+                                    .border(1.dp, scheme.onSurface.copy(alpha = 0.18f), CircleShape)
+                            )
+                        }
+                    } else {
+                        Box(Modifier.size(8.dp).background(color, CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                    }
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                     if (value.isEmpty()) Text(placeholder, color = scheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     input()

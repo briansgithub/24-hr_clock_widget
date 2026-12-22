@@ -23,11 +23,20 @@ data class PlannedTask(
     fun containsMinute(minute: Double): Boolean =
         ((minute - startMinute + 1440.0) % 1440.0) < durationMinutes
 
+    fun withRandomColor(random: Random = Random.Default): PlannedTask =
+        copy(color = randomDifferentColor(color, random))
+
     companion object {
         private val colors = listOf(
             0xFF63C5DA, 0xFFFFB86B, 0xFFB99AFF, 0xFF7CD6A2,
-            0xFFFF8EAA, 0xFFFFD76B, 0xFF86ABFF, 0xFFD6A3DA
+            0xFFFF8EAA, 0xFFFFD76B, 0xFF86ABFF, 0xFFD6A3DA,
+            0xFFFF7B6B, 0xFF4FD1C5, 0xFFA8E063, 0xFFFF9E5E
         )
+
+        fun randomDifferentColor(current: Int, random: Random = Random.Default): Int {
+            val candidates = colors.filter { it.toInt() != current }
+            return candidates[random.nextInt(candidates.size)].toInt()
+        }
 
         fun create(name: String, startMinute: Int, durationMinutes: Int): PlannedTask =
             PlannedTask(UUID.randomUUID().toString(), name.trim(), startMinute, durationMinutes,

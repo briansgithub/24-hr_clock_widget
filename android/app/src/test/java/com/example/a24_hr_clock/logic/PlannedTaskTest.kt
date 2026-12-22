@@ -85,4 +85,19 @@ class PlannedTaskTest {
         assertEquals(listOf(edited), Json.decodeFromString<List<PlannedTask>>(Json.encodeToString(listOf(edited))))
         assertTrue(Json.decodeFromString<ClockSettings>("{}").showTasks)
     }
+
+    @Test fun withRandomColorAlwaysPicksDifferentOpaqueColorAndKeepsOtherFields() {
+        val random = kotlin.random.Random(42)
+        var current = task
+        repeat(50) {
+            val next = current.withRandomColor(random)
+            assertNotEquals(current.color, next.color)
+            assertEquals(255, next.color ushr 24)
+            assertEquals(current.id, next.id)
+            assertEquals(current.name, next.name)
+            assertEquals(current.startMinute, next.startMinute)
+            assertEquals(current.durationMinutes, next.durationMinutes)
+            current = next
+        }
+    }
 }
