@@ -118,28 +118,30 @@ object ClockVisualStyle {
         return stops.last().second
     }
 
+    /** Smooth Gaussian horizon-proximity envelope peaking across sunrise/sunset (-6°..+10°). */
+    fun horizonBloomFactor(elevation: Double): Double {
+        val d = (elevation - 0.5) / 5.5
+        return kotlin.math.exp(-(d * d))
+    }
+
+    /** Balanced vermilion red-orange (#F2300C) at 0° easing smoothly to gold (#FFD700) by +20° day / -8° night. */
     fun interpolateSunColor(elevation: Double): Int {
-        val darkestElev = -8.0
-        val g = if (elevation >= 0.0) {
-            val t = (elevation / 20.0).coerceIn(0.0, 1.0)
-            (69 * (1.0 - t) + 215 * t).toInt()
-        } else {
-            val ratio = ((elevation - darkestElev) / (0.0 - darkestElev)).coerceIn(0.0, 1.0)
-            (215 * (1.0 - ratio) + 69 * ratio).toInt()
-        }
-        return (0xFF shl 24) or (255 shl 16) or ((g and 0xFF) shl 8)
+        val t = if (elevation >= 0.0) (elevation / 20.0).coerceIn(0.0, 1.0)
+        else (-elevation / 8.0).coerceIn(0.0, 1.0)
+        return blendArgb(0xFFF2300C.toInt(), 0xFFFFD700.toInt(), t)
     }
 
     fun interpolateSunOutlineColor(elevation: Double): Int {
-        val darkestElev = -8.0
-        val g = if (elevation >= 0.0) {
-            val t = (elevation / 20.0).coerceIn(0.0, 1.0)
-            (40 * (1.0 - t) + 165 * t).toInt()
-        } else {
-            val ratio = ((elevation - darkestElev) / (0.0 - darkestElev)).coerceIn(0.0, 1.0)
-            (215 * (1.0 - ratio) + 40 * ratio).toInt()
-        }
-        return (0xFF shl 24) or (255 shl 16) or ((g and 0xFF) shl 8)
+        val t = if (elevation >= 0.0) (elevation / 20.0).coerceIn(0.0, 1.0)
+        else (-elevation / 8.0).coerceIn(0.0, 1.0)
+        val target = if (elevation >= 0.0) 0xFFFFA500.toInt() else 0xFFFFD700.toInt()
+        return blendArgb(0xFFD42006.toInt(), target, t)
+    }
+
+    fun interpolateSunHighlightColor(elevation: Double): Int {
+        val t = if (elevation >= 0.0) (elevation / 20.0).coerceIn(0.0, 1.0)
+        else (-elevation / 8.0).coerceIn(0.0, 1.0)
+        return blendArgb(0xFFFFD6A5.toInt(), SUN_HIGHLIGHT, t)
     }
 
     private fun blendArgb(from: Int, to: Int, t: Double): Int {

@@ -9,6 +9,7 @@ data class ClockSettings(
     val showEnergy: Boolean = false,
     val showSleepStages: Boolean = false,
     val showSunMoon: Boolean = true,
+    val showHorizonBloom: Boolean = true,
     val showSleepDebtText: Boolean = false,
     val smallTopRight: Boolean = false,
     val showLifeCalendar: Boolean = false,

@@ -391,6 +391,7 @@ class ClockWallpaperService : WallpaperService() {
                     sleepOpacity = sleepStatus.opacity(System.currentTimeMillis(), reconnectRequired),
                     sleepSavedAt = sleepStatus.lastSavedAt,
                     showSunMoon = currentSettings.showSunMoon,
+                showHorizonBloom = currentSettings.showHorizonBloom,
                     showSleepDebtText = currentSettings.showSleepDebtText,
                     showEnergy = currentSettings.showEnergy,
                     showSleepStages = currentSettings.showSleepStages,

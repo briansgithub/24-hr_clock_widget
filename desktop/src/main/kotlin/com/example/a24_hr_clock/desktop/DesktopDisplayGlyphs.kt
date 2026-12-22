@@ -104,6 +104,34 @@ fun DesktopGlyphSunMoon(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun DesktopGlyphHorizonBloom(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(GlyphSize)) {
+        val cy = size.height * 0.56f
+        val sunCenter = Offset(size.width * 0.5f, cy - 2f)
+        val glowR = size.minDimension * 0.44f
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to Color(0x99F2300C),
+                0.55f to Color(0x44FF9850),
+                1f to Color.Transparent,
+                center = sunCenter,
+                radius = glowR
+            ),
+            radius = glowR,
+            center = sunCenter
+        )
+        drawCircle(Color(0xFFF2300C), size.minDimension * 0.17f, sunCenter)
+        drawLine(
+            color = Color(0xCCFFA860),
+            start = Offset(size.width * 0.12f, cy + 4f),
+            end = Offset(size.width * 0.88f, cy + 4f),
+            strokeWidth = 2.0f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
 fun DesktopGlyphPlannedTasks(modifier: Modifier = Modifier) {
     Canvas(modifier.size(GlyphSize)) {
         val c = Offset(size.width / 2f, size.height / 2f)

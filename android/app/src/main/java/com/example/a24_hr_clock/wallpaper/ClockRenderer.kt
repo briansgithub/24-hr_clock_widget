@@ -342,6 +342,7 @@ class ClockRenderer {
         sleepOpacity: Float = 1f,
         sleepSavedAt: Long = 0,
         showSunMoon: Boolean = true,
+        showHorizonBloom: Boolean = true,
         showSleepDebtText: Boolean = true,
         showEnergy: Boolean = false,
         showSleepStages: Boolean = false,
@@ -591,7 +592,7 @@ class ClockRenderer {
 
         // 10. Draw Sun and Moon
         if (showSunMoon) {
-            drawSunAndMoon(canvas, centerX, centerY, radius, sunRad, moonRad, moonPhaseValue, sunElevation)
+            drawSunAndMoon(canvas, centerX, centerY, radius, sunRad, moonRad, moonPhaseValue, sunElevation, showHorizonBloom)
         }
 
         // Tasks cover the clock, sleep, wind-down and grogginess, but the now hand stays above them.
@@ -1919,13 +1920,60 @@ class ClockRenderer {
         sunRad: Double,
         moonRad: Double,
         moonPhase: Double,
-        sunElevation: Double
+        sunElevation: Double,
+        showHorizonBloom: Boolean = true
     ) {
         // Guard: If orbit logic results in default 0 coordinates at center, don't draw
         if (sunRad == 0.0 && moonRad == 0.0) return
 
         val iconSize = max(12f, radius / 7f)
         val orbitRadius = radius + iconSize + 20f
+        val bloom = if (showHorizonBloom) {
+            com.example.a24_hr_clock.render.ClockVisualStyle.horizonBloomFactor(sunElevation).toFloat()
+        } else 0f
+
+        // Horizon Atmospheric Bloom: directional warm rim wash clipped to the dial + illuminated bezel arc
+        if (bloom > 0.02f) {
+            val rimX = cx + radius * cos(sunRad).toFloat()
+            val rimY = cy + radius * sin(sunRad).toFloat()
+            val washR = radius * (0.42f + 0.18f * bloom)
+            val dialClip = Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(dialClip)
+            sunGlowPaint.shader = RadialGradient(
+                rimX, rimY, washR,
+                intArrayOf(
+                    Color.argb((255 * 0.40f * bloom).toInt().coerceIn(0, 255), 255, 118, 56),
+                    Color.argb((255 * 0.18f * bloom).toInt().coerceIn(0, 255), 255, 162, 92),
+                    0x00000000
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(rimX, rimY, washR, sunGlowPaint)
+            sunGlowPaint.shader = null
+            canvas.restore()
+
+            val bezelRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+            val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(2.2f, radius * 0.024f)
+                strokeCap = Paint.Cap.BUTT
+            }
+            val sunDeg = Math.toDegrees(sunRad).toFloat()
+            val arcSpanDeg = Math.toDegrees(0.24 + 0.14 * bloom).toFloat()
+            val steps = 16
+            for (i in 0 until steps) {
+                val u0 = (i.toFloat() / steps) * 2f - 1f
+                val u1 = ((i + 1).toFloat() / steps) * 2f - 1f
+                val um = (u0 + u1) * 0.5f
+                val fade = (1f - um * um).coerceAtLeast(0f).toDouble().pow(1.4).toFloat()
+                val a = (255 * 0.78f * bloom * fade).toInt().coerceIn(0, 255)
+                if (a < 3) continue
+                bezelPaint.color = Color.argb(a, 255, 168, 96)
+                canvas.drawArc(bezelRect, sunDeg + u0 * arcSpanDeg, (u1 - u0) * arcSpanDeg + 0.5f, false, bezelPaint)
+            }
+        }
 
         // Whisper-faint celestial orbital track connecting sun & moon
         orbitTrackPaint.strokeWidth = max(1f, radius * 0.0035f)
@@ -1936,29 +1984,38 @@ class ClockRenderer {
         val mx = cx + orbitRadius * cos(moonRad).toFloat()
         val my = cy + orbitRadius * sin(moonRad).toFloat()
 
-        // Sun with soft luminous solar corona
+        // Sun with vermilion->gold elevation color & tangential twilight corona elongation
         val sunR = iconSize / 1.92f
-        val (sunColor, sunAlpha) = interpolateSunColor(sunElevation)
-        val sunOutlineColor = interpolateSunOutlineColor(sunElevation)
+        val sunColor = com.example.a24_hr_clock.render.ClockVisualStyle.interpolateSunColor(sunElevation)
+        val sunOutlineColor = com.example.a24_hr_clock.render.ClockVisualStyle.interpolateSunOutlineColor(sunElevation)
+        val sunHighlightColor = com.example.a24_hr_clock.render.ClockVisualStyle.interpolateSunHighlightColor(sunElevation)
+        val sunAlpha = 255
 
         val glowR = sunR * 2.15f
         val sunRgb = sunColor and 0x00FFFFFF
+        val innerA = ((0x5C + 255 * 0.16f * bloom).toInt()).coerceIn(0, 255)
+        val midA = ((0x1E + 255 * 0.10f * bloom).toInt()).coerceIn(0, 255)
+        canvas.save()
+        canvas.translate(sx, sy)
+        canvas.rotate(Math.toDegrees(sunRad).toFloat())
+        canvas.scale(1f - 0.08f * bloom, 1f + 0.52f * bloom)
         sunGlowPaint.shader = RadialGradient(
-            sx, sy, glowR,
+            0f, 0f, glowR,
             intArrayOf(
-                (0x5C shl 24) or sunRgb,
-                (0x1E shl 24) or sunRgb,
+                (innerA shl 24) or sunRgb,
+                (midA shl 24) or sunRgb,
                 0x00000000
             ),
-            floatArrayOf(0.28f, 0.62f, 1f),
+            floatArrayOf(0.24f, 0.60f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(sx, sy, glowR, sunGlowPaint)
+        canvas.drawCircle(0f, 0f, glowR, sunGlowPaint)
         sunGlowPaint.shader = null
+        canvas.restore()
 
         sunPaint.shader = RadialGradient(
             sx - sunR * 0.25f, sy - sunR * 0.25f, sunR * 1.25f,
-            intArrayOf(Color.parseColor("#FFF8D2"), sunColor, sunOutlineColor),
+            intArrayOf(sunHighlightColor, sunColor, sunOutlineColor),
             floatArrayOf(0f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )

@@ -158,6 +158,9 @@ private fun DisplayTab(
         CompactSettingToggle("Sun & Moon Icons", cs.showSunMoon, { DesktopGlyphSunMoon() }) {
             updateClock { c -> c.copy(showSunMoon = it) }
         }
+        CompactSettingToggle("Horizon Bloom", cs.showHorizonBloom, { DesktopGlyphHorizonBloom() }) {
+            updateClock { c -> c.copy(showHorizonBloom = it) }
+        }
         CompactSettingToggle("Show Planned Tasks", cs.showTasks, { DesktopGlyphPlannedTasks() }) {
             updateClock { c -> c.copy(showTasks = it) }
         }

@@ -713,6 +713,7 @@ fun ClockPreviewScreen(
                     sleepOpacity = sleepStatus.opacity(System.currentTimeMillis(), reconnectRequired),
                     sleepSavedAt = sleepStatus.lastSavedAt,
                     showSunMoon = settings.showSunMoon,
+                    showHorizonBloom = settings.showHorizonBloom,
                     showSleepDebtText = settings.showSleepDebtText,
                     showEnergy = settings.showEnergy,
                     showSleepStages = settings.showSleepStages,
@@ -865,6 +866,9 @@ fun DisplaySettingsScreen(
         }
         SettingToggle("Sun & Moon Icons", currentSettings.showSunMoon, { GlyphSunMoon() }) {
             updateFunc(currentSettings.copy(showSunMoon = it))
+        }
+        SettingToggle("Horizon Bloom", currentSettings.showHorizonBloom, { GlyphHorizonBloom() }) {
+            updateFunc(currentSettings.copy(showHorizonBloom = it))
         }
         SettingToggle("Show Planned Tasks", currentSettings.showTasks, {
             Icon(Icons.Default.EditCalendar, contentDescription = null)

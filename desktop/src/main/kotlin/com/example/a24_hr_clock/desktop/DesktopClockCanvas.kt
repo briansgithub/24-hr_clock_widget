@@ -27,7 +27,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -303,9 +306,9 @@ fun DesktopClockCanvas(
                 }
             }
 
-            // 9. Sun & Moon markers on outer celestial orbit (exact Android trigonometry & phase rendering)
+            // 9. Sun & Moon markers on outer celestial orbit (with optional Horizon Atmospheric Bloom)
             if (settings.showSunMoon) {
-                drawSunAndMoon(center, radius, model.sunMoon)
+                drawSunAndMoon(center, radius, model.sunMoon, settings.showHorizonBloom)
             }
 
             // 10. Solar irradiance center circle
@@ -957,16 +960,65 @@ private fun DrawScope.drawPhaseMarker(center: Offset, radius: Float, hour: Doubl
     }
 }
 
-/** Exact Android outer-orbit Sun & Moon markers with dynamic sun elevation color and lunar phase geometry. */
+/** Exact Android outer-orbit Sun & Moon markers with vermilion horizon color, Horizon Bloom, and lunar phase geometry. */
 private fun DrawScope.drawSunAndMoon(
     center: Offset,
     radius: Float,
-    pos: CelestialManager.SunMoonPosition
+    pos: CelestialManager.SunMoonPosition,
+    showHorizonBloom: Boolean
 ) {
     if (pos.sunRad == 0.0 && pos.moonRad == 0.0) return
 
     val iconSize = max(10f, radius / 6.5f)
     val orbitRadius = radius + iconSize * 0.72f + max(4f, radius * 0.045f)
+    val bloom = if (showHorizonBloom) ClockVisualStyle.horizonBloomFactor(pos.sunElevation).toFloat() else 0f
+
+    // Horizon Atmospheric Bloom: directional warm rim wash clipped to the dial + illuminated bezel arc
+    if (bloom > 0.02f) {
+        val rimX = center.x + radius * cos(pos.sunRad).toFloat()
+        val rimY = center.y + radius * sin(pos.sunRad).toFloat()
+        val washR = radius * (0.42f + 0.18f * bloom)
+        val dialClip = Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
+        }
+        clipPath(dialClip) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color(255, 118, 56, (255 * 0.40f * bloom).toInt().coerceIn(0, 255)),
+                    0.45f to Color(255, 162, 92, (255 * 0.18f * bloom).toInt().coerceIn(0, 255)),
+                    1f to Color.Transparent,
+                    center = Offset(rimX, rimY),
+                    radius = washR
+                ),
+                radius = washR,
+                center = Offset(rimX, rimY)
+            )
+        }
+
+        val sunDeg = Math.toDegrees(pos.sunRad).toFloat()
+        val arcSpanDeg = Math.toDegrees(0.24 + 0.14 * bloom).toFloat()
+        val steps = 16
+        val bezelTopLeft = Offset(center.x - radius, center.y - radius)
+        val bezelSize = Size(radius * 2f, radius * 2f)
+        val bezelStroke = max(2.2f, radius * 0.024f)
+        for (i in 0 until steps) {
+            val u0 = (i.toFloat() / steps) * 2f - 1f
+            val u1 = ((i + 1).toFloat() / steps) * 2f - 1f
+            val um = (u0 + u1) * 0.5f
+            val fade = (1f - um * um).coerceAtLeast(0f).toDouble().pow(1.4).toFloat()
+            val a = (0.78f * bloom * fade).coerceIn(0f, 1f)
+            if (a < 0.01f) continue
+            drawArc(
+                color = Color(255, 168, 96).copy(alpha = a),
+                startAngle = sunDeg + u0 * arcSpanDeg,
+                sweepAngle = (u1 - u0) * arcSpanDeg + 0.5f,
+                useCenter = false,
+                topLeft = bezelTopLeft,
+                size = bezelSize,
+                style = Stroke(width = bezelStroke, cap = StrokeCap.Butt)
+            )
+        }
+    }
 
     // Faint orbital track connecting sun & moon
     drawCircle(
@@ -976,34 +1028,41 @@ private fun DrawScope.drawSunAndMoon(
         style = Stroke(width = max(1f, radius * 0.004f))
     )
 
-    // NOTE: CelestialManager already negates the angle to match canvas clockwise/counter-clockwise mapping,
-    // so both X and Y use +cos / +sin just like Android ClockRenderer.drawSunAndMoon!
     val sx = center.x + orbitRadius * cos(pos.sunRad).toFloat()
     val sy = center.y + orbitRadius * sin(pos.sunRad).toFloat()
     val mx = center.x + orbitRadius * cos(pos.moonRad).toFloat()
     val my = center.y + orbitRadius * sin(pos.moonRad).toFloat()
 
-    // Sun with dynamic elevation color & soft corona
+    // Sun with dynamic vermilion->gold elevation color & tangential twilight corona elongation
     val sunR = iconSize / 1.92f
     val sunColorArgb = ClockVisualStyle.interpolateSunColor(pos.sunElevation)
     val sunOutlineArgb = ClockVisualStyle.interpolateSunOutlineColor(pos.sunElevation)
+    val sunHighlightArgb = ClockVisualStyle.interpolateSunHighlightColor(pos.sunElevation)
     val sunRgb = sunColorArgb and 0x00FFFFFF
-    val glowR = sunR * 2.0f
+    val glowR = sunR * 2.15f
+    val innerGlowA = ((0x5C / 255f) + 0.16f * bloom).coerceIn(0f, 1f)
+    val midGlowA = ((0x1E / 255f) + 0.10f * bloom).coerceIn(0f, 1f)
 
+    translate(left = sx, top = sy) {
+        rotate(degrees = Math.toDegrees(pos.sunRad).toFloat(), pivot = Offset.Zero) {
+            scale(scaleX = 1f - 0.08f * bloom, scaleY = 1f + 0.52f * bloom, pivot = Offset.Zero) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.24f to Color(sunRgb).copy(alpha = innerGlowA),
+                        0.60f to Color(sunRgb).copy(alpha = midGlowA),
+                        1f to Color.Transparent,
+                        center = Offset.Zero,
+                        radius = glowR
+                    ),
+                    radius = glowR,
+                    center = Offset.Zero
+                )
+            }
+        }
+    }
     drawCircle(
         brush = Brush.radialGradient(
-            0.28f to Color((0x5C shl 24) or sunRgb),
-            0.62f to Color((0x1E shl 24) or sunRgb),
-            1f to Color.Transparent,
-            center = Offset(sx, sy),
-            radius = glowR
-        ),
-        radius = glowR,
-        center = Offset(sx, sy)
-    )
-    drawCircle(
-        brush = Brush.radialGradient(
-            0f to Color(ClockVisualStyle.SUN_HIGHLIGHT),
+            0f to Color(sunHighlightArgb),
             0.62f to Color(sunColorArgb),
             1f to Color(sunOutlineArgb),
             center = Offset(sx - sunR * 0.25f, sy - sunR * 0.25f),

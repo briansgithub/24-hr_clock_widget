@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -129,6 +130,34 @@ fun GlyphSunMoon(modifier: Modifier = Modifier) {
             color = ePaint,
             topLeft = Offset(moon.x - eWidth, moon.y - moonR),
             size = Size(eWidth * 2, moonR * 2)
+        )
+    }
+}
+
+@Composable
+fun GlyphHorizonBloom(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(40.dp)) {
+        val cy = size.height * 0.56f
+        val sunCenter = Offset(size.width * 0.5f, cy - 2f)
+        val glowR = size.minDimension * 0.44f
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to Color(0x99F2300C),
+                0.55f to Color(0x44FF9850),
+                1f to Color.Transparent,
+                center = sunCenter,
+                radius = glowR
+            ),
+            radius = glowR,
+            center = sunCenter
+        )
+        drawCircle(Color(0xFFF2300C), size.minDimension * 0.17f, sunCenter)
+        drawLine(
+            color = Color(0xCCFFA860),
+            start = Offset(size.width * 0.12f, cy + 5f),
+            end = Offset(size.width * 0.88f, cy + 5f),
+            strokeWidth = 2.4f,
+            cap = StrokeCap.Round
         )
     }
 }
