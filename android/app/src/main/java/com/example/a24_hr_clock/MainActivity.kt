@@ -1099,7 +1099,7 @@ fun DisplaySettingsScreen(
                 syncState.lastSyncedAtMillis > 0L -> {
                     val minsAgo = ((System.currentTimeMillis() - syncState.lastSyncedAtMillis).coerceAtLeast(0L)) / 60_000L
                     val ageText = if (minsAgo == 0L) "just now" else "${minsAgo}m ago"
-                    "Synced $ageText · ${syncState.eventCount} events · ${syncState.taskCount} tasks"
+                    "Synced $ageText · ${syncState.eventCount} events · ${syncState.taskCount} tasks · ${syncState.sleepCount} sleep"
                 }
                 else -> "Waiting for first sync..."
             }

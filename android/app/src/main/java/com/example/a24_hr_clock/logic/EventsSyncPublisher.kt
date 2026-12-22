@@ -53,6 +53,7 @@ data class EventsSyncState(
     val lastSyncedAtMillis: Long = 0L,
     val eventCount: Int = 0,
     val taskCount: Int = 0,
+    val sleepCount: Int = 0,
     val lastError: String? = null
 )
 
@@ -101,6 +102,7 @@ class EventsSyncPublisher internal constructor(
             val app = context.applicationContext
             SharedCalendarFeed.ensureStarted(app)
             val settings = SettingsManager(app)
+            val fitbitStore = FitbitStore(app)
             scope.launch {
                 val enabled = stateFlow.first().enabled
                 onSchedulePeriodic?.invoke(enabled)
@@ -109,14 +111,16 @@ class EventsSyncPublisher internal constructor(
                 combine(
                     SharedCalendarFeed.rawEventsFlow,
                     settings.plannedTasksFlow,
+                    fitbitStore.sleepLogsFlow,
+                    fitbitStore.metricsFlow,
                     stateFlow.map { it.enabled }.distinctUntilChanged()
-                ) { rawEvents, tasks, enabled ->
-                    Triple(rawEvents, tasks, enabled)
+                ) { rawEvents, tasks, sleepLogs, metrics, enabled ->
+                    SyncBundle(rawEvents, tasks, sleepLogs, metrics.first, enabled)
                 }
                     .debounce(DEBOUNCE_MS)
-                    .collect { (rawEvents, tasks, enabled) ->
-                        if (enabled) {
-                            publish(rawEvents, tasks, force = false)
+                    .collect { bundle ->
+                        if (bundle.enabled) {
+                            publish(bundle.rawEvents, bundle.tasks, bundle.sleepLogs, bundle.bathyphaseHour, force = false)
                         }
                     }
             }
@@ -143,12 +147,17 @@ class EventsSyncPublisher internal constructor(
             emptyList()
         }
         val tasks = settings.plannedTasksFlow.first()
-        return publish(rawEvents, tasks, force = force)
+        val fitbitStore = FitbitStore(app)
+        val sleepLogs = fitbitStore.sleepLogsFlow.first()
+        val bathyphaseHour = fitbitStore.metricsFlow.first().first
+        return publish(rawEvents, tasks, sleepLogs, bathyphaseHour, force = force)
     }
 
     suspend fun publish(
         rawEvents: List<CalendarRawEvent>,
         tasks: List<PlannedTask>,
+        sleepLogs: List<SleepLogEntry> = emptyList(),
+        bathyphaseHour: Double? = null,
         force: Boolean = false
     ): EventsPushResult = mutex.withLock {
         val state = stateFlow.first()
@@ -167,12 +176,18 @@ class EventsSyncPublisher internal constructor(
             .sortedWith(compareBy({ it.begin }, { it.end }, { it.title }))
             .map { SyncedCalendarEvent.fromRawEvent(it) }
         val validTasks = tasks.filter { it.isValid }
+        val trimmedSleep = sleepLogs
+            .sortedByDescending { it.dateOfSleep }
+            .take(30)
+        val validBathy = bathyphaseHour?.takeIf { it.isFinite() && it >= 0.0 && it < 24.0 }
         val snapshot = SyncedEventsSnapshot(
             publishedAtMillis = nowProvider(),
             sourceDevice = sourceDeviceProvider(),
             timeZoneId = zoneIdProvider(),
             calendarEvents = timedEvents,
-            plannedTasks = validTasks
+            plannedTasks = validTasks,
+            sleepLogs = trimmedSleep,
+            bathyphaseHour = validBathy
         )
         val contentHash = snapshot.computeContentHash()
         if (!force && state.lastHash == contentHash && state.lastError == null) {
@@ -187,6 +202,7 @@ class EventsSyncPublisher internal constructor(
                         lastSyncedAtMillis = result.updatedAtMillis,
                         eventCount = timedEvents.size,
                         taskCount = validTasks.size,
+                        sleepCount = trimmedSleep.size,
                         lastError = null
                     )
                 }
@@ -208,6 +224,14 @@ class EventsSyncPublisher internal constructor(
             }
         }
     }
+
+    private data class SyncBundle(
+        val rawEvents: List<CalendarRawEvent>,
+        val tasks: List<PlannedTask>,
+        val sleepLogs: List<SleepLogEntry>,
+        val bathyphaseHour: Double?,
+        val enabled: Boolean
+    )
 
     companion object {
         private const val TAG = "EventsSyncPublisher"

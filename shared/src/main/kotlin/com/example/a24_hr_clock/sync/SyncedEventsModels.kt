@@ -2,6 +2,7 @@ package com.example.a24_hr_clock.sync
 
 import com.example.a24_hr_clock.logic.CalendarRawEvent
 import com.example.a24_hr_clock.logic.PlannedTask
+import com.example.a24_hr_clock.logic.SleepLogEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -39,7 +40,9 @@ private data class CanonicalSnapshotContent(
     val schemaVersion: Int,
     val timeZoneId: String,
     val calendarEvents: List<SyncedCalendarEvent>,
-    val plannedTasks: List<PlannedTask>
+    val plannedTasks: List<PlannedTask>,
+    val sleepLogs: List<SleepLogEntry> = emptyList(),
+    val bathyphaseHour: Double? = null
 )
 
 @Serializable
@@ -51,10 +54,12 @@ data class SyncedEventsSnapshot(
     val sourceDevice: String = "",
     val timeZoneId: String = "UTC",
     val calendarEvents: List<SyncedCalendarEvent> = emptyList(),
-    val plannedTasks: List<PlannedTask> = emptyList()
+    val plannedTasks: List<PlannedTask> = emptyList(),
+    val sleepLogs: List<SleepLogEntry> = emptyList(),
+    val bathyphaseHour: Double? = null
 ) {
     /**
-     * Deterministic SHA-256 hex digest over the synced schedule content, matching the
+     * Deterministic SHA-256 hex digest over the synced schedule + sleep content, matching the
      * Cloudflare Worker's revision computation (ignoring volatile timestamps/device name).
      */
     fun computeContentHash(): String {
@@ -63,7 +68,9 @@ data class SyncedEventsSnapshot(
                 schemaVersion = schemaVersion,
                 timeZoneId = timeZoneId,
                 calendarEvents = calendarEvents,
-                plannedTasks = plannedTasks.filter { it.isValid }
+                plannedTasks = plannedTasks.filter { it.isValid },
+                sleepLogs = sleepLogs,
+                bathyphaseHour = bathyphaseHour
             )
         )
         val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))

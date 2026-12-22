@@ -25,6 +25,8 @@ interface StoredPayload {
   timeZoneId: string;
   calendarEvents: SyncedCalendarEvent[];
   plannedTasks: SyncedPlannedTask[];
+  sleepLogs?: unknown[];
+  bathyphaseHour?: number | null;
 }
 
 interface SyncedEventsRow {
@@ -35,9 +37,10 @@ interface SyncedEventsRow {
 }
 
 const STREAM_ID = 'primary';
-const MAX_BODY_BYTES = 131_072;
+const MAX_BODY_BYTES = 262_144;
 const MAX_CALENDAR_EVENTS = 500;
 const MAX_PLANNED_TASKS = 200;
+const MAX_SLEEP_LOGS = 60;
 
 class SyncHttpError extends Error {
   constructor(readonly status: number, readonly category: string) {
@@ -128,16 +131,45 @@ function validatePlannedTasks(raw: unknown): SyncedPlannedTask[] {
   });
 }
 
+function validateSleepLogs(raw: unknown): unknown[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_SLEEP_LOGS) {
+    throw new SyncHttpError(400, 'invalid_sleep_logs');
+  }
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new SyncHttpError(400, 'invalid_sleep_logs');
+    }
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.dateOfSleep !== 'string' || typeof obj.startTime !== 'string' || typeof obj.endTime !== 'string') {
+      throw new SyncHttpError(400, 'invalid_sleep_logs');
+    }
+  }
+  return raw;
+}
+
+function validateBathyphaseHour(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw >= 24) {
+    throw new SyncHttpError(400, 'invalid_bathyphase');
+  }
+  return raw;
+}
+
 export async function computeSnapshotRevision(
   timeZoneId: string,
   calendarEvents: SyncedCalendarEvent[],
-  plannedTasks: SyncedPlannedTask[]
+  plannedTasks: SyncedPlannedTask[],
+  sleepLogs: unknown[] = [],
+  bathyphaseHour: number | null = null
 ): Promise<string> {
   const canonical = JSON.stringify({
     schemaVersion: 1,
     timeZoneId,
     calendarEvents,
-    plannedTasks
+    plannedTasks,
+    sleepLogs,
+    bathyphaseHour
   });
   return sha256Hex(canonical);
 }
@@ -177,12 +209,14 @@ async function handlePutSnapshot(request: Request, env: EventsSyncEnv): Promise<
   const sourceDevice = sourceDeviceRaw || 'unknown';
   const calendarEvents = validateCalendarEvents(body.calendarEvents ?? []);
   const plannedTasks = validatePlannedTasks(body.plannedTasks ?? []);
+  const sleepLogs = validateSleepLogs(body.sleepLogs);
+  const bathyphaseHour = validateBathyphaseHour(body.bathyphaseHour);
   const now = Date.now();
   const publishedAtMillis = typeof body.publishedAtMillis === 'number' && Number.isSafeInteger(body.publishedAtMillis) && body.publishedAtMillis > 0
     ? body.publishedAtMillis
     : now;
 
-  const revision = await computeSnapshotRevision(timeZoneId, calendarEvents, plannedTasks);
+  const revision = await computeSnapshotRevision(timeZoneId, calendarEvents, plannedTasks, sleepLogs, bathyphaseHour);
   const existing = await env.DB
     .prepare('SELECT revision, updated_at FROM synced_events WHERE stream_id = ?')
     .bind(STREAM_ID)
@@ -201,7 +235,9 @@ async function handlePutSnapshot(request: Request, env: EventsSyncEnv): Promise<
     publishedAtMillis,
     timeZoneId,
     calendarEvents,
-    plannedTasks
+    plannedTasks,
+    sleepLogs,
+    bathyphaseHour
   };
 
   await env.DB
@@ -258,7 +294,9 @@ async function handleGetSnapshot(request: Request, env: EventsSyncEnv): Promise<
       sourceDevice: row.source_device,
       timeZoneId: payload.timeZoneId,
       calendarEvents: payload.calendarEvents ?? [],
-      plannedTasks: payload.plannedTasks ?? []
+      plannedTasks: payload.plannedTasks ?? [],
+      sleepLogs: payload.sleepLogs ?? [],
+      bathyphaseHour: payload.bathyphaseHour ?? null
     },
     200,
     { ETag: `"${row.revision}"` }

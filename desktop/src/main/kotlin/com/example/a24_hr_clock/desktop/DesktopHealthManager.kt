@@ -50,6 +50,26 @@ class DesktopHealthManager {
         )
     }
 
+    fun applySyncedSleep(
+        sleepLogs: List<SleepLogEntry>,
+        bathyphaseHour: Double?,
+        sourceDevice: String,
+        modelSettings: ModelSettings
+    ) {
+        if (sleepLogs.isEmpty() && bathyphaseHour == null) return
+        val sorted = sleepLogs.sortedByDescending { it.dateOfSleep }
+        val effectiveLogs = if (sorted.isNotEmpty()) sorted else _state.value.sleepLogs
+        val effectiveBathy = bathyphaseHour ?: _state.value.bathyphaseHour
+        val debt = computeDebt(effectiveLogs, modelSettings)
+        val device = sourceDevice.ifBlank { "Android" }
+        _state.value = DesktopHealthState(
+            sleepLogs = effectiveLogs,
+            bathyphaseHour = effectiveBathy,
+            sleepDebt = debt,
+            sourceLabel = "Synced ${effectiveLogs.size} sleep logs from $device"
+        )
+    }
+
     fun recalculate(modelSettings: ModelSettings) {
         val current = _state.value
         _state.value = current.copy(sleepDebt = computeDebt(current.sleepLogs, modelSettings))

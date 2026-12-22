@@ -96,6 +96,18 @@ fun main() = application {
         healthManager.recalculate(prefs.modelSettings)
     }
 
+    LaunchedEffect(syncState.snapshot) {
+        val snap = syncState.snapshot
+        if (snap != null && (snap.sleepLogs.isNotEmpty() || snap.bathyphaseHour != null)) {
+            healthManager.applySyncedSleep(
+                sleepLogs = snap.sleepLogs,
+                bathyphaseHour = snap.bathyphaseHour,
+                sourceDevice = snap.sourceDevice,
+                modelSettings = prefs.modelSettings
+            )
+        }
+    }
+
     // 1-second tick when bedtime countdown is shown, 5-second smooth clock tick otherwise
     LaunchedEffect(prefs.clockSettings.showBedtimeCountdown) {
         while (true) {

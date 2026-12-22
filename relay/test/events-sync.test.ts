@@ -80,7 +80,18 @@ const samplePayload = {
       durationMinutes: 75,
       color: 0xff63c5da
     }
-  ]
+  ],
+  sleepLogs: [
+    {
+      dateOfSleep: '2026-12-22',
+      minutesAsleep: 450,
+      isMainSleep: true,
+      timeInBed: 480,
+      startTime: '2026-12-22T00:15:00.000',
+      endTime: '2026-12-22T08:15:00.000'
+    }
+  ],
+  bathyphaseHour: 4.75
 };
 
 describe('events snapshot sync', () => {
@@ -143,8 +154,12 @@ describe('events snapshot sync', () => {
     expect(snapshot.revision).toBe(await computeSnapshotRevision(
       samplePayload.timeZoneId,
       samplePayload.calendarEvents,
-      samplePayload.plannedTasks
+      samplePayload.plannedTasks,
+      samplePayload.sleepLogs,
+      samplePayload.bathyphaseHour
     ));
+    expect(snapshot.sleepLogs).toEqual(samplePayload.sleepLogs);
+    expect(snapshot.bathyphaseHour).toBe(4.75);
   });
 
   it('rejects oversized bodies, bad schema versions, and invalid task bounds', async () => {
@@ -154,7 +169,7 @@ describe('events snapshot sync', () => {
     const huge = await worker.fetch(new Request('https://relay/v1/events/snapshot', {
       method: 'PUT',
       headers: auth,
-      body: JSON.stringify({ ...samplePayload, sourceDevice: 'x'.repeat(140_000) })
+      body: JSON.stringify({ ...samplePayload, sourceDevice: 'x'.repeat(270_000) })
     }), env);
     expect(huge.status).toBe(413);
 
