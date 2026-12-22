@@ -89,15 +89,17 @@ class EventsRelayClient(
             .header("Accept", "application/json")
             .get()
         if (!ifNoneMatch.isNullOrBlank()) {
-            val normalized = ifNoneMatch.trim().removeSurrounding("\"")
-            builder.header("If-None-Match", "\"$normalized\"")
+            val normalized = normalizeEtag(ifNoneMatch)
+            if (normalized.isNotEmpty()) {
+                builder.header("If-None-Match", "\"$normalized\"")
+            }
         }
 
         return try {
             client.newCall(builder.build()).awaitResponse().use { response ->
-                val etag = response.header("ETag").orEmpty().removeSurrounding("\"")
+                val etag = normalizeEtag(response.header("ETag").orEmpty())
                 if (response.code == 304) {
-                    return EventsFetchResult.NotModified(etag.ifBlank { ifNoneMatch.orEmpty().removeSurrounding("\"") })
+                    return EventsFetchResult.NotModified(etag.ifBlank { normalizeEtag(ifNoneMatch.orEmpty()) })
                 }
                 val text = response.body?.string().orEmpty()
                 when {
@@ -117,6 +119,9 @@ class EventsRelayClient(
             EventsFetchResult.Error(0, e.message ?: "Decode error")
         }
     }
+
+    private fun normalizeEtag(raw: String): String =
+        raw.trim().removePrefix("W/").trim().removeSurrounding("\"")
 
     private fun snapshotUrl(baseUrl: String): String? {
         val trimmed = baseUrl.trim().trimEnd('/')

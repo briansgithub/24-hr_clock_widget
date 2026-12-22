@@ -354,7 +354,7 @@ fun main() = application {
             onCloseRequest = { isSettingsOpen = false },
             title = "24-Hour Clock Settings",
             icon = appIconPainter,
-            state = rememberWindowState(width = 520.dp, height = 640.dp)
+            state = rememberWindowState(width = 430.dp, height = 660.dp)
         ) {
             MaterialTheme(colorScheme = MeridianDarkScheme) {
                 DesktopSettingsContent(
