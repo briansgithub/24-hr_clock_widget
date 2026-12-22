@@ -16,6 +16,7 @@ data class ClockSettings(
     val showCalendar: Boolean = true,
     val showTasks: Boolean = true,
     val showTotalBedtime: Boolean = true,
+    val showAwakeMoments: Boolean = true,
     val showEnergyPct: Boolean = false,
     val normalizeEnergy: Boolean = false,
     val showManualWake: Boolean = true,

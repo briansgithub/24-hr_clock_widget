@@ -721,6 +721,7 @@ fun ClockPreviewScreen(
                     smallTopRight = settings.smallTopRight,
                     showLifeCalendar = settings.showLifeCalendar,
                     showTotalBedtime = settings.showTotalBedtime,
+                    showAwakeMoments = settings.showAwakeMoments,
                     showEnergyPct = settings.showEnergyPct,
                     normalizeEnergy = settings.normalizeEnergy,
                     showBathyphase = settings.showBathyphase,
@@ -920,6 +921,9 @@ fun DisplaySettingsScreen(
             { GlyphSubtractAwake() }
         ) {
             updateFunc(currentSettings.copy(showTotalBedtime = !it))
+        }
+        SettingToggle("Awake Moments", currentSettings.showAwakeMoments, { GlyphAwakeMoments() }) {
+            updateFunc(currentSettings.copy(showAwakeMoments = it))
         }
         SettingToggle("Show Wake-up Indicator", currentSettings.showManualWake, { GlyphWakeIndicator() }) {
             updateFunc(currentSettings.copy(showManualWake = it))

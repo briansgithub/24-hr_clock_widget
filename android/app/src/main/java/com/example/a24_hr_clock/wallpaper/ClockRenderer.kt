@@ -350,6 +350,7 @@ class ClockRenderer {
         smallTopRight: Boolean = false,
         showLifeCalendar: Boolean = false,
         showTotalBedtime: Boolean = true,
+        showAwakeMoments: Boolean = true,
         showEnergyPct: Boolean = false,
         normalizeEnergy: Boolean = true,
         includeNaps: Boolean = true,
@@ -429,7 +430,7 @@ class ClockRenderer {
 
         // 3. Draw Sleep Arc
         if (showSleep && activeLogs.isNotEmpty()) {
-            drawSleepArcs(canvas, centerX, centerY, radius, activeLogs, includeNaps, showTotalBedtime, sleepOpacity)
+            drawSleepArcs(canvas, centerX, centerY, radius, activeLogs, includeNaps, showTotalBedtime, showAwakeMoments, sleepOpacity)
             if (sleepSavedAt > 0 && sleepSavedAt != lastSleepSavedAt) {
                 lastSleepSavedAt = sleepSavedAt
                 android.util.Log.i("SleepRender", "savedAt=$sleepSavedAt drawLatencyMs=${System.currentTimeMillis() - sleepSavedAt}")
@@ -1668,6 +1669,7 @@ class ClockRenderer {
         targetLogs: List<com.example.a24_hr_clock.logic.SleepLogEntry>,
         includeNaps: Boolean,
         showTotalBedtime: Boolean,
+        showAwakeMoments: Boolean,
         opacity: Float
     ) {
         val markers = mutableListOf<com.example.a24_hr_clock.logic.AwakeArc>()
@@ -1726,7 +1728,7 @@ class ClockRenderer {
                 canvas.drawArc(rect, sleepStartAngle.toFloat(), sleepSweep.toFloat(), false, sleepRimHighlightPaint)
 
                 // In time-asleep mode the wedge slides off the clock times, so awake times would land wrong: skip them.
-                if (showTotalBedtime) log.awakePeriods?.let {
+                if (showTotalBedtime && showAwakeMoments) log.awakePeriods?.let {
                     markers += com.example.a24_hr_clock.logic.AwakePeriods.arcs(sH, sleepSweep, it)
                 }
             } catch (e: Exception) {}

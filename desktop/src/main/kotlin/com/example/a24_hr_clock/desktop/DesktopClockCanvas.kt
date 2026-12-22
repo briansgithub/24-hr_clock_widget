@@ -235,7 +235,7 @@ fun DesktopClockCanvas(
 
             // 3. Sleep wedges (vibrant Android indigo-violet gradient at 0.85R), grogginess, wind-down, & sleep stage curve
             if (settings.showSleep && activeSleep.isNotEmpty()) {
-                drawSleepWedges(center, radius, activeSleep, model.modelSettings.includeNaps, settings.showTotalBedtime)
+                drawSleepWedges(center, radius, activeSleep, model.modelSettings.includeNaps, settings.showTotalBedtime, settings.showAwakeMoments)
             }
             if (settings.showSleepStages && activeSleep.isNotEmpty()) {
                 drawSleepStageCurve(center, radius, activeSleep, model.modelSettings.includeNaps)
@@ -485,7 +485,8 @@ private fun DrawScope.drawSleepWedges(
     radius: Float,
     logs: List<SleepLogEntry>,
     includeNaps: Boolean,
-    showTotalBedtime: Boolean
+    showTotalBedtime: Boolean,
+    showAwakeMoments: Boolean
 ) {
     val rimR = radius * 0.85f
     val topLeft = Offset(center.x - rimR, center.y - rimR)
@@ -534,7 +535,7 @@ private fun DrawScope.drawSleepWedges(
             style = Stroke(width = max(1.5f, radius * 0.008f))
         )
 
-        if (showTotalBedtime) {
+        if (showTotalBedtime && showAwakeMoments) {
             log.awakePeriods?.let {
                 markers += AwakePeriods.arcs(startH, sweepDeg.toDouble(), it)
             }

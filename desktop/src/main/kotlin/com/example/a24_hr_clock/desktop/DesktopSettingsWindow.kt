@@ -227,6 +227,9 @@ private fun DisplayTab(
         CompactSettingToggle("Subtract Awake", !cs.showTotalBedtime, { DesktopGlyphSubtractAwake() }) {
             updateClock { c -> c.copy(showTotalBedtime = !it) }
         }
+        CompactSettingToggle("Awake Moments", cs.showAwakeMoments, { DesktopGlyphAwakeMoments() }) {
+            updateClock { c -> c.copy(showAwakeMoments = it) }
+        }
         CompactSettingToggle("Show Wake-up Indicator", cs.showManualWake, { DesktopGlyphWakeIndicator() }) {
             updateClock { c -> c.copy(showManualWake = it) }
         }

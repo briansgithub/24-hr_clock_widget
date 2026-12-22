@@ -364,6 +364,21 @@ fun GlyphSleepDebtText(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun GlyphAwakeMoments(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(40.dp)) {
+        val r = min(size.width, size.height) * 0.44f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val tl = Offset(c.x - r, c.y - r)
+        val sz = Size(r * 2f, r * 2f)
+        drawArc(Color(0xE8544CE0), startAngle = 125f, sweepAngle = 110f, useCenter = true, topLeft = tl, size = sz)
+        drawArc(Color(0xB4000000), startAngle = 148f, sweepAngle = 16f, useCenter = false, topLeft = tl, size = sz, style = Stroke(5.5f))
+        drawArc(Color(0xFFFF453A), startAngle = 148f, sweepAngle = 16f, useCenter = false, topLeft = tl, size = sz, style = Stroke(3.5f))
+        drawArc(Color(0xB4000000), startAngle = 194f, sweepAngle = 14f, useCenter = false, topLeft = tl, size = sz, style = Stroke(5.5f))
+        drawArc(Color(0xFFFF453A), startAngle = 194f, sweepAngle = 14f, useCenter = false, topLeft = tl, size = sz, style = Stroke(3.5f))
+    }
+}
+
+@Composable
 fun GlyphWakeIndicator(modifier: Modifier = Modifier) {
     Canvas(modifier.size(40.dp)) {
         // Match ClockRenderer wake tick at 9:00 — radial black outline + white core across rim

@@ -399,6 +399,7 @@ class ClockWallpaperService : WallpaperService() {
                     smallTopRight = currentSettings.smallTopRight,
                     showLifeCalendar = currentSettings.showLifeCalendar,
                     showTotalBedtime = currentSettings.showTotalBedtime,
+                    showAwakeMoments = currentSettings.showAwakeMoments,
                     showEnergyPct = currentSettings.showEnergyPct,
                     normalizeEnergy = currentSettings.normalizeEnergy,
                     includeNaps = modelSettings.includeNaps,
