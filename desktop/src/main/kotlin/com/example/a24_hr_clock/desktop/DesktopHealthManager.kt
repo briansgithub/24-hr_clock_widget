@@ -30,9 +30,9 @@ data class DesktopHealthState(
 )
 
 /**
- * Loads sleep logs + bathyphase (including read-only bridge from python/health_state.json or
- * python/fitbit_sleep_logs.json during transition) and computes debt/energy using :shared's
- * EnergyCalculator so desktop matches Android math 1:1.
+ * Manages sleep logs + bathyphase on desktop (synced from Pixel 9 Pro via the relay, with an
+ * optional manual JSON cache override) and computes debt/energy using :shared's EnergyCalculator
+ * so desktop matches Android math 1:1.
  */
 class DesktopHealthManager {
     private val json = Json { ignoreUnknownKeys = true }
@@ -95,10 +95,6 @@ class DesktopHealthManager {
     private fun loadSleepSource(configuredPath: String): Triple<List<SleepLogEntry>, Double?, String> {
         val candidates = buildList {
             if (configuredPath.isNotBlank()) add(File(configuredPath))
-            add(File("python/health_state.json"))
-            add(File("../python/health_state.json"))
-            add(File("python/fitbit_sleep_logs.json"))
-            add(File("../python/fitbit_sleep_logs.json"))
         }
         for (file in candidates) {
             if (!file.isFile) continue
@@ -107,7 +103,7 @@ class DesktopHealthManager {
                 return Triple(parsed.first, parsed.second, "Loaded ${parsed.first.size} logs from ${file.name}")
             }
         }
-        return Triple(emptyList(), null, "No local sleep cache found")
+        return Triple(emptyList(), null, "Waiting for synced sleep data from Pixel")
     }
 
     private fun parseHealthJson(path: Path): Pair<List<SleepLogEntry>, Double?> {

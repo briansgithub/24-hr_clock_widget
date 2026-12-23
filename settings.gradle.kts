@@ -31,6 +31,6 @@ include(":desktop")
 include(":app")
 project(":app").projectDir = file("android/app")
 
-// Include Python as a module for visibility in IDE
+// Include Python research/model-fitting scripts for visibility in IDE (legacy widget archived in python/legacy_widget)
 include(":python")
 project(":python").projectDir = file("python")

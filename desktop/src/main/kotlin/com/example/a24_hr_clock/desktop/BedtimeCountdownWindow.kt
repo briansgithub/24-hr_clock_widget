@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,7 @@ fun BedtimeCountdownWindow(
     alwaysOnTop: Boolean,
     anchorX: Int,
     anchorY: Int,
+    anchorSize: Int = 300,
     onCloseRequest: () -> Unit
 ) {
     val wakeParts = manualWakeTime.split(":")
@@ -55,8 +57,19 @@ fun BedtimeCountdownWindow(
         String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
     }
 
+    val (initialX, initialY) = remember(anchorX, anchorY, anchorSize) {
+        val (screens, primary) = DesktopWindowBounds.currentWorkAreas()
+        DesktopWindowBounds.ensureVisibleOnScreens(
+            x = anchorX + (anchorSize - 176) / 2,
+            y = anchorY + anchorSize + 8,
+            width = 176,
+            height = 68,
+            screens = screens,
+            primary = primary
+        )
+    }
     val state = rememberWindowState(
-        position = WindowPosition(anchorX.dp, (anchorY + 310).dp),
+        position = WindowPosition(initialX.dp, initialY.dp),
         width = 176.dp,
         height = 68.dp
     )

@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,7 +51,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import java.awt.Cursor
+import java.awt.Frame
 import java.awt.MouseInfo
+import javax.swing.SwingUtilities
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -73,17 +76,44 @@ private val MeridianDarkScheme = darkColorScheme(
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
-fun main() = application {
+fun main() {
+    val singleInstance = DesktopSingleInstance.tryAcquireOrActivate(DesktopConfigStore.defaultConfigDir())
+        ?: return
+    Runtime.getRuntime().addShutdownHook(Thread { singleInstance.close() })
+
+    application {
     val store = remember { DesktopConfigStore() }
     val appScope = rememberCoroutineScope()
     val syncManager = remember { DesktopEventsSyncManager(store, appScope) }
     val healthManager = remember { DesktopHealthManager() }
 
-    var prefs by remember { mutableStateOf(store.loadPreferences()) }
+    val initialPrefs = remember {
+        val loaded = store.loadPreferences()
+        val (screens, primary) = DesktopWindowBounds.currentWorkAreas()
+        val (safeX, safeY) = DesktopWindowBounds.ensureVisibleOnScreens(
+            x = loaded.windowX,
+            y = loaded.windowY,
+            width = loaded.windowSize,
+            height = loaded.windowSize,
+            screens = screens,
+            primary = primary
+        )
+        if (safeX != loaded.windowX || safeY != loaded.windowY) {
+            loaded.copy(windowX = safeX, windowY = safeY).also { clamped ->
+                runCatching { store.savePreferences(clamped) }
+            }
+        } else {
+            loaded
+        }
+    }
+
+    var prefs by remember { mutableStateOf(initialPrefs) }
     var isClockVisible by remember { mutableStateOf(true) }
     var isSettingsOpen by remember { mutableStateOf(false) }
     var isHovered by remember { mutableStateOf(false) }
     var isResizing by remember { mutableStateOf(false) }
+    var bringToFrontToken by remember { mutableStateOf(0) }
+    var clockWindowRef by remember { mutableStateOf<java.awt.Window?>(null) }
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
 
     val syncState by syncManager.state.collectAsState()
@@ -93,7 +123,7 @@ fun main() = application {
 
     LaunchedEffect(Unit) {
         syncManager.start()
-        healthManager.reload(prefs.modelSettings, prefs.pythonHealthStatePath)
+        healthManager.reload(prefs.modelSettings, prefs.sleepCachePath)
     }
 
     LaunchedEffect(prefs.modelSettings) {
@@ -139,6 +169,44 @@ fun main() = application {
         runCatching { store.savePreferences(updated) }
     }
 
+    val widgetState = rememberWindowState(
+        position = WindowPosition(prefs.windowX.dp, prefs.windowY.dp),
+        size = DpSize(prefs.windowSize.dp, prefs.windowSize.dp)
+    )
+
+    fun showAndBringToFront(recenter: Boolean = false) {
+        val (screens, primary) = DesktopWindowBounds.currentWorkAreas()
+        val size = prefs.windowSize
+        val (targetX, targetY) = if (recenter) {
+            DesktopWindowBounds.centeredPosition(size, size, primary)
+        } else {
+            DesktopWindowBounds.ensureVisibleOnScreens(
+                x = prefs.windowX,
+                y = prefs.windowY,
+                width = size,
+                height = size,
+                screens = screens,
+                primary = primary
+            )
+        }
+        if (targetX != prefs.windowX || targetY != prefs.windowY) {
+            widgetState.position = WindowPosition(targetX.dp, targetY.dp)
+            clockWindowRef?.setLocation(targetX, targetY)
+            persistPrefs(prefs.copy(windowX = targetX, windowY = targetY))
+        }
+        isClockVisible = true
+        bringToFrontToken += 1
+    }
+
+    DisposableEffect(Unit) {
+        singleInstance.setActivationHandler {
+            SwingUtilities.invokeLater { showAndBringToFront(recenter = false) }
+        }
+        onDispose {
+            singleInstance.close()
+        }
+    }
+
     // Native cross-platform system tray icon: live day/night segments + real-time orange hand (updated every minute)
     val trayIconPainter = remember(now.hour, now.minute, sunriseHour, sunsetHour) {
         val trayHour = now.hour + now.minute / 60.0
@@ -147,19 +215,26 @@ fun main() = application {
     Tray(
         icon = trayIconPainter,
         tooltip = "24-Hour Clock · ${syncState.statusMessage}",
-        onAction = { isClockVisible = !isClockVisible }
+        onAction = { showAndBringToFront(recenter = false) }
     ) {
-        Item(if (isClockVisible) "Hide Clock" else "Show Clock") { isClockVisible = !isClockVisible }
+        Item(if (isClockVisible) "Bring to Front" else "Show Clock") {
+            showAndBringToFront(recenter = false)
+        }
+        if (isClockVisible) {
+            Item("Hide Clock") { isClockVisible = false }
+        }
+        Item("Reset Position (Center)") {
+            showAndBringToFront(recenter = true)
+        }
+        Separator()
         Item("Sync Events Now") { syncManager.syncNow() }
         Item("Settings") { isSettingsOpen = true }
         Separator()
-        Item("Exit") { exitApplication() }
+        Item("Exit") {
+            singleInstance.close()
+            exitApplication()
+        }
     }
-
-    val widgetState = rememberWindowState(
-        position = WindowPosition(prefs.windowX.dp, prefs.windowY.dp),
-        size = DpSize(prefs.windowSize.dp, prefs.windowSize.dp)
-    )
 
     // Persist window position when dragged via WindowDraggableArea (never snaps size back)
     LaunchedEffect(widgetState.position, isResizing) {
@@ -177,7 +252,10 @@ fun main() = application {
 
     if (isClockVisible) {
         Window(
-            onCloseRequest = { exitApplication() },
+            onCloseRequest = {
+                singleInstance.close()
+                exitApplication()
+            },
             state = widgetState,
             title = "24-Hour Clock",
             icon = appIconPainter,
@@ -186,6 +264,26 @@ fun main() = application {
             alwaysOnTop = prefs.alwaysOnTop,
             resizable = false
         ) {
+            DisposableEffect(window) {
+                clockWindowRef = window
+                onDispose {
+                    if (clockWindowRef === window) clockWindowRef = null
+                }
+            }
+            LaunchedEffect(window, bringToFrontToken) {
+                if (window is Frame && (window.extendedState and Frame.ICONIFIED) != 0) {
+                    window.extendedState = Frame.NORMAL
+                }
+                if (!prefs.alwaysOnTop) {
+                    window.isAlwaysOnTop = true
+                    window.toFront()
+                    window.requestFocus()
+                    window.isAlwaysOnTop = false
+                } else {
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
             MaterialTheme(colorScheme = MeridianDarkScheme) {
                 val latestPrefs by rememberUpdatedState(prefs)
                 val chromeAlpha by animateFloatAsState(
@@ -380,7 +478,10 @@ fun main() = application {
                             IconButton(onClick = { isSettingsOpen = true }, modifier = Modifier.size(26.dp)) {
                                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFF3F5F7), modifier = Modifier.size(15.dp))
                             }
-                            IconButton(onClick = { exitApplication() }, modifier = Modifier.size(26.dp)) {
+                            IconButton(onClick = {
+                                singleInstance.close()
+                                exitApplication()
+                            }, modifier = Modifier.size(26.dp)) {
                                 Icon(Icons.Default.Close, contentDescription = "Exit", tint = Color(0xFFFF7B83), modifier = Modifier.size(15.dp))
                             }
                         }
@@ -398,6 +499,7 @@ fun main() = application {
             alwaysOnTop = prefs.alwaysOnTop,
             anchorX = prefs.windowX,
             anchorY = prefs.windowY,
+            anchorSize = prefs.windowSize,
             onCloseRequest = {
                 persistPrefs(prefs.copy(clockSettings = prefs.clockSettings.copy(showBedtimeCountdown = false)))
             }
@@ -424,10 +526,12 @@ fun main() = application {
                     },
                     onUpdateSyncConfig = { syncManager.updateConfig(it) },
                     onSyncNow = { syncManager.syncNow() },
-                    onReloadHealth = { healthManager.reload(prefs.modelSettings, prefs.pythonHealthStatePath) }
+                    onReloadHealth = { healthManager.reload(prefs.modelSettings, prefs.sleepCachePath) },
+                    onResetPosition = { showAndBringToFront(recenter = true) }
                 )
             }
         }
+    }
     }
 }
 

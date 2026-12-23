@@ -1,4 +1,10 @@
-# Python Widgets: 24-Hour Clock & Energy Tracker
+# Python Research & Model-Fitting Scripts (Legacy Widget Archived)
+
+> **Deprecation notice:** The Python/Tkinter desktop widget (`clock_widget.py`) has been retired and replaced by the Compose Multiplatform desktop app in [`:desktop`](../desktop/) (`24-Hour Clock.exe`). The legacy GUI files (`clock_widget.py`, `google_calendar_client.py`, `google_calendar_integration.txt`, `test_celestial_rendering.py`, `test_drag_coalescing.py`) are archived read-only under [`legacy_widget/`](legacy_widget/README.md) (Git tag `legacy-python-widget-final`).
+>
+> The remaining modules in `python/` are offline circadian research, energy model-fitting, and health-integration utilities (including `export_energy_model.py`, which exports fitted constants to `:shared`).
+
+## Legacy Desktop Widget Overview (Historical)
 
 A collection of desktop widgets built with Python and Tkinter, featuring a unique 24-hour analog clock with deep Fitbit integration and circadian rhythm tracking.
 
@@ -41,8 +47,8 @@ The widget features a sophisticated system for managing and persisting your slee
 
 ## File Overview
 
-### [clock_widget.py](clock_widget.py)
-The main application script. Manages the GUI, handles user interactions, and orchestrates background data updates from the Fitbit API.
+### [legacy_widget/clock_widget.py](legacy_widget/clock_widget.py)
+*(Archived)* The former main application script. Manages the Tkinter GUI, handles user interactions, and orchestrates background data updates from the Fitbit API.
 
 ### [energy_logic.py](energy_logic.py)
 The core mathematical engine for the energy curve. It implements a **Two-Process Model of Alertness** (Borbély):
@@ -63,8 +69,8 @@ A specialized client for the Fitbit Web API (OAuth 2.0).
   - `fitbit_hr_intraday.json`: High-resolution heart rate data for bathyphase detection.
 - **Smart Fallback**: Detects if today's sync is missing and provides a fallback to the most recent data without corrupting the permanent cache.
 47: 
-48: ### [google_calendar_client.py](google_calendar_client.py)
-49: A client for the Google Calendar API.
+### [legacy_widget/google_calendar_client.py](legacy_widget/google_calendar_client.py)
+*(Archived)* A client for the Google Calendar API (replaced by Android Calendar → Cloudflare Relay → `:desktop` sync).
 50: - **OAuth 2.0 Flow**: Handles local server authentication and token management.
 51: - **Time Normalization**: Converts ISO 8601 timestamps into 0-24 float hours for clock face rendering.
 52: - **Event Filtering**: Supports both timed and all-day events.

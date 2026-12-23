@@ -75,7 +75,8 @@ fun DesktopSettingsContent(
     onUpdatePrefs: (DesktopPreferences) -> Unit,
     onUpdateSyncConfig: (DesktopSyncConfig) -> Unit,
     onSyncNow: () -> Unit,
-    onReloadHealth: () -> Unit
+    onReloadHealth: () -> Unit,
+    onResetPosition: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Display", "Sync", "Sleep Log", "Model")
@@ -107,7 +108,7 @@ fun DesktopSettingsContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             when (selectedTab) {
-                0 -> DisplayTab(prefs, onUpdatePrefs)
+                0 -> DisplayTab(prefs, onUpdatePrefs, onResetPosition)
                 1 -> SyncTab(syncState, onUpdateSyncConfig, onSyncNow)
                 2 -> SleepLogTab(prefs, healthState, onUpdatePrefs, onReloadHealth)
                 3 -> ModelTab(prefs, healthState, onUpdatePrefs, onReloadHealth)
@@ -123,7 +124,8 @@ fun DesktopSettingsContent(
 @Composable
 private fun DisplayTab(
     prefs: DesktopPreferences,
-    onUpdatePrefs: (DesktopPreferences) -> Unit
+    onUpdatePrefs: (DesktopPreferences) -> Unit,
+    onResetPosition: () -> Unit
 ) {
     val cs = prefs.clockSettings
     var sleepGroupExpanded by remember { mutableStateOf(true) }
@@ -303,6 +305,18 @@ private fun DisplayTab(
                 valueRange = 180f..960f,
                 modifier = Modifier.weight(1f).height(28.dp)
             )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            OutlinedButton(
+                onClick = onResetPosition,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
+                Text("Center Window on Screen", fontSize = 11.sp)
+            }
         }
     }
 }
@@ -576,7 +590,7 @@ private fun ModelTab(
     var manualWake by remember(ms.manualWakeTime) { mutableStateOf(ms.manualWakeTime) }
     var latText by remember(prefs.latitude) { mutableStateOf(prefs.latitude.toString()) }
     var lonText by remember(prefs.longitude) { mutableStateOf(prefs.longitude.toString()) }
-    var healthPath by remember(prefs.pythonHealthStatePath) { mutableStateOf(prefs.pythonHealthStatePath) }
+    var healthPath by remember(prefs.sleepCachePath) { mutableStateOf(prefs.sleepCachePath) }
 
     SettingsCard("LOCATION & SLEEP CACHE") {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -588,7 +602,7 @@ private fun ModelTab(
         OutlinedTextField(
             value = healthPath,
             onValueChange = { healthPath = it },
-            label = { Text("Fallback Sleep Cache JSON Path", fontSize = 11.sp) },
+            label = { Text("Optional Sleep Cache JSON Path (manual override)", fontSize = 11.sp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -599,7 +613,7 @@ private fun ModelTab(
                     prefs.copy(
                         latitude = latText.toDoubleOrNull() ?: prefs.latitude,
                         longitude = lonText.toDoubleOrNull() ?: prefs.longitude,
-                        pythonHealthStatePath = healthPath.trim(),
+                        sleepCachePath = healthPath.trim(),
                         modelSettings = ms.copy(manualWakeTime = manualWake.trim())
                     )
                 )

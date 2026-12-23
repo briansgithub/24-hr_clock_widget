@@ -12,6 +12,7 @@ Last verified: 2026-12-18
 | `feature/android-task-planner` | Implementation from `7cc8d39` | Android Plan tab; installed and tested on both Pixels | [handoff](feature/android-task-planner.md) | [history](feature/android-task-planner.history.md) |
 | `feat/sleep-stage-curve` | From `feat/sleep-awake-markers` | Sleep-stage polar curve toggle | [handoff](feat/sleep-stage-curve.md) | [history](feat/sleep-stage-curve.history.md) |
 | `feature/desktop-compose-event-sync` | From local `main` (`6cf5371`) | Cloudflare event/task sync + `:shared` + Compose Desktop widget | [handoff](feature/desktop-compose-event-sync.md) | [history](feature/desktop-compose-event-sync.history.md) |
+| `chore/sunset-python-widget` | From `main` (`c5b9ec5`) | Archive legacy Python GUI, fix exporter path, remove desktop `python/` fallback | [handoff](chore/sunset-python-widget.md) | [history](chore/sunset-python-widget.history.md) |
 
 ## Current merge order
 

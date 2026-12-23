@@ -39,7 +39,7 @@ data class DesktopPreferences(
     val windowSize: Int = 300,
     val latitude: Double = 40.7128,
     val longitude: Double = -74.0060,
-    val pythonHealthStatePath: String = ""
+    val sleepCachePath: String = ""
 )
 
 @Serializable

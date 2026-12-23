@@ -1,6 +1,6 @@
 # 24-Hour Clock Hub
 
-A monorepo containing a 24-hour analog clock implemented as both an **Android Live Wallpaper** and a **Python Desktop Widget**. Both versions feature deep Fitbit integration and a research-backed "Two-Process Model of Alertness" to visualize your circadian rhythm and energy levels.
+A monorepo containing a 24-hour analog clock implemented as an **Android Live Wallpaper** (`:app`) and a **Compose Multiplatform Desktop Widget** (`:desktop`), sharing core domain logic, math, visual style, and relay sync via `:shared`. Both versions feature deep Fitbit/Google Health integration and a research-backed "Two-Process Model of Alertness" to visualize your circadian rhythm and energy levels.
 
 ## Overview: Streamlined Features & Energy Updates (2024)
 
@@ -18,7 +18,7 @@ The project has been unified to use the latest sleep research and high-precision
 -   **/android**: The Android application & Live Wallpaper project (Kotlin/Compose).
 -   **/desktop**: Cross-platform Compose Multiplatform Desktop widget (Windows, macOS, Linux) synchronized with Android's calendar events and planned tasks.
 -   **/relay**: Cloudflare Worker + D1 free-tier relay handling silent sleep invalidations and single-user event/task snapshot sync.
--   **/python**: Legacy desktop widget and offline circadian model-fitting / analysis scripts.
+-   **/python**: Offline circadian model-fitting, energy research, and analysis scripts (with the retired Tkinter desktop widget archived in `python/legacy_widget/`).
 
 ---
 
@@ -73,11 +73,9 @@ You need to register a "Personal" application on [dev.fitbit.com](https://dev.fi
 3.  Open **Settings → Sync** (or seed automatically from `local.properties`) and enter your Relay URL + `EVENTS_SYNC_TOKEN`.
 4.  To build a native installer: `./gradlew :desktop:packageExe` (or `:desktop:packageDmg` / `:desktop:packageDeb`).
 
-### Legacy Python Widget & Research Scripts
-1.  Navigate to the `python/` directory.
-2.  Install dependencies: `pip install -r requirements.txt`.
-3.  Ensure `fitbit_config.json` (and optionally `credentials.json`) are present in the `python/` folder.
-4.  Run the app: `python clock_widget.py`.
+### Offline Research Scripts & Archived Python Widget
+-   The legacy Python/Tkinter desktop widget (`clock_widget.py`) is **archived** under [`python/legacy_widget/`](python/legacy_widget/README.md) (check out Git tag `legacy-python-widget-final` to run it against its original layout).
+-   To run offline energy-model fitting or analysis scripts, navigate to `python/`, install dependencies with `pip install -r requirements.txt`, and check exported constants with `python export_energy_model.py --check`.
 
 ---
 

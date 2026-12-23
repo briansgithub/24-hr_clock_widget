@@ -139,7 +139,7 @@ def main() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     production_path = repo_root / "python" / "personal_energy_fit.json"
     android_output = (
-        repo_root / "android" / "app" / "src" / "main" / "java" /
+        repo_root / "shared" / "src" / "main" / "kotlin" /
         "com" / "example" / "a24_hr_clock" / "logic" / "GeneratedEnergyModel.kt"
     )
     parser = argparse.ArgumentParser(description=__doc__)
