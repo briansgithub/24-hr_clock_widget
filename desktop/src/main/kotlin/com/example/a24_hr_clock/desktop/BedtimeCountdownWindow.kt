@@ -9,7 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -26,7 +31,6 @@ import java.util.Locale
 
 @Composable
 fun BedtimeCountdownWindow(
-    now: ZonedDateTime,
     bedtimeGoalHours: Double,
     manualWakeTime: String,
     alwaysOnTop: Boolean,
@@ -35,6 +39,15 @@ fun BedtimeCountdownWindow(
     anchorSize: Int = 300,
     onCloseRequest: () -> Unit
 ) {
+    // Self-contained 1-second ticker isolated to this small window so the main clock dial
+    // does not re-render at 1 Hz when Bedtime Countdown is visible.
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            now = ZonedDateTime.now()
+        }
+    }
     val wakeParts = manualWakeTime.split(":")
     val wakeH = wakeParts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 7
     val wakeM = wakeParts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0

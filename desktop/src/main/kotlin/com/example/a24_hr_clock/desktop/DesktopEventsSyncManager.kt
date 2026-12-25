@@ -17,7 +17,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 enum class SyncConnectionStatus {
     UNCONFIGURED,
@@ -43,7 +46,7 @@ data class DesktopSyncUiState(
 class DesktopEventsSyncManager(
     private val store: DesktopConfigStore,
     private val scope: CoroutineScope,
-    private val client: EventsRelayClient = EventsRelayClient(),
+    private val client: EventsRelayClient = desktopRelayClient(),
     private val nowProvider: () -> Long = System::currentTimeMillis,
     private val zoneIdProvider: () -> ZoneId = ZoneId::systemDefault
 ) {
@@ -52,7 +55,7 @@ class DesktopEventsSyncManager(
     val state: StateFlow<DesktopSyncUiState> = _state.asStateFlow()
 
     private var pollJob: Job? = null
-    private var windowTickJob: Job? = null
+    private var lastWindowMinute: Long = Long.MIN_VALUE
 
     private fun initialState(): DesktopSyncUiState {
         val config = store.loadSyncConfig()
@@ -60,6 +63,7 @@ class DesktopEventsSyncManager(
         val snapshot = cached?.snapshot
         val now = nowProvider()
         val windowed = snapshot?.let {
+            lastWindowMinute = now / 60_000L
             CalendarWindow.build(it.toRawCalendarEvents(), now, zoneIdProvider())
         }.orEmpty()
         val status = when {
@@ -85,16 +89,6 @@ class DesktopEventsSyncManager(
     }
 
     fun start() {
-        if (windowTickJob == null) {
-            windowTickJob = scope.launch(Dispatchers.Default) {
-                while (isActive) {
-                    val now = nowProvider()
-                    val waitMs = 60_000L - (now % 60_000L)
-                    delay(waitMs.coerceAtLeast(1_000L))
-                    recomputeWindow()
-                }
-            }
-        }
         restartPollingLoop()
     }
 
@@ -128,7 +122,9 @@ class DesktopEventsSyncManager(
     fun recomputeWindow() {
         val current = _state.value
         val snapshot = current.snapshot ?: return
-        val windowed = CalendarWindow.build(snapshot.toRawCalendarEvents(), nowProvider(), zoneIdProvider())
+        val now = nowProvider()
+        lastWindowMinute = now / 60_000L
+        val windowed = CalendarWindow.build(snapshot.toRawCalendarEvents(), now, zoneIdProvider())
         if (windowed != current.windowedEvents) {
             _state.value = current.copy(windowedEvents = windowed)
         }
@@ -164,6 +160,7 @@ class DesktopEventsSyncManager(
         when (result) {
             is EventsFetchResult.Updated -> {
                 val snap = result.snapshot
+                lastWindowMinute = now / 60_000L
                 val windowed = CalendarWindow.build(snap.toRawCalendarEvents(), now, zoneIdProvider())
                 val tasks = snap.plannedTasks.filter { it.isValid }
                 runCatching {
@@ -182,8 +179,14 @@ class DesktopEventsSyncManager(
             }
             is EventsFetchResult.NotModified -> {
                 val snap = current.snapshot
-                val windowed = snap?.let { CalendarWindow.build(it.toRawCalendarEvents(), now, zoneIdProvider()) }.orEmpty()
-                val tasks = snap?.plannedTasks?.filter { it.isValid }.orEmpty()
+                val minute = now / 60_000L
+                val windowed = if (snap != null && minute != lastWindowMinute) {
+                    lastWindowMinute = minute
+                    CalendarWindow.build(snap.toRawCalendarEvents(), now, zoneIdProvider())
+                } else {
+                    current.windowedEvents
+                }
+                val tasks = current.plannedTasks
                 _state.value = current.copy(
                     windowedEvents = windowed,
                     plannedTasks = tasks,
@@ -225,5 +228,20 @@ class DesktopEventsSyncManager(
             }
         }
         return@withLock result
+    }
+
+    companion object {
+        /**
+         * Uses a zero-idle ConnectionPool so OkHttp's TaskRunner does not park a background
+         * thread for 5 minutes with a non-10 ms wait timeout (which triggers jvm.dll 1 ms timer).
+         */
+        fun desktopRelayClient(): EventsRelayClient = EventsRelayClient(
+            client = OkHttpClient.Builder()
+                .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
+                .build()
+        )
     }
 }

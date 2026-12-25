@@ -148,6 +148,96 @@ fun DesktopClockCanvas(
         )
     }
 
+    // Memoize heavy dial math & ISO timestamp parsing outside Canvas so ticks and hover moves
+    // do not re-evaluate 240 circadian model points or re-parse sleep logs on every frame.
+    val parsedSleepWedges = remember(
+        activeSleep,
+        model.modelSettings.includeNaps,
+        model.clockSettings.showSleep,
+        model.clockSettings.showTotalBedtime,
+        model.clockSettings.showAwakeMoments
+    ) {
+        if (!model.clockSettings.showSleep || activeSleep.isEmpty()) emptyList()
+        else buildParsedSleepWedges(
+            logs = activeSleep,
+            includeNaps = model.modelSettings.includeNaps,
+            showTotalBedtime = model.clockSettings.showTotalBedtime,
+            showAwakeMoments = model.clockSettings.showAwakeMoments
+        )
+    }
+
+    val parsedSleepStages = remember(
+        activeSleep,
+        model.modelSettings.includeNaps,
+        model.clockSettings.showSleepStages
+    ) {
+        if (!model.clockSettings.showSleepStages || activeSleep.isEmpty()) emptyList()
+        else buildParsedSleepStages(activeSleep, model.modelSettings.includeNaps)
+    }
+
+    val mainSleepWindDownStart = remember(mainSleep, model.clockSettings.showTotalBedtime) {
+        if (mainSleep == null) return@remember null
+        var sleepStart = parseHour(mainSleep.startTime)
+        if (!model.clockSettings.showTotalBedtime && sleepStart != null) {
+            val endH = parseHour(mainSleep.endTime)
+            if (endH != null) sleepStart = (endH - mainSleep.minutesAsleep / 60.0).mod(24.0)
+        }
+        sleepStart?.let { (it - 1.5 + 24.0) % 24.0 }
+    }
+
+    val computedEnergyCurve = remember(
+        model.clockSettings.showEnergy,
+        sleepContext,
+        wakeHour,
+        sleepDurationHours,
+        sleepEfficiency,
+        model.sleepDebt,
+        model.bathyphaseHour,
+        model.modelSettings
+    ) {
+        if (!model.clockSettings.showEnergy) null
+        else computeEnergyCurveSamples(sleepContext, ::awakeEnergyAtHour)
+    }
+
+    val acrophaseHour = remember(
+        model.clockSettings.showAcrophase,
+        model.clockSettings.showEnergy,
+        sleepContext,
+        wakeHour,
+        sleepDurationHours,
+        sleepEfficiency,
+        model.sleepDebt,
+        model.bathyphaseHour,
+        model.modelSettings
+    ) {
+        if (!model.clockSettings.showAcrophase || !model.clockSettings.showEnergy) null
+        else findAcrophaseHour(::awakeEnergyAtHour)
+    }
+
+    val manualWakeHour = remember(model.modelSettings.manualWakeTime) {
+        parseManualHour(model.modelSettings.manualWakeTime)
+    }
+
+    val currentEnergyPct = remember(
+        model.clockSettings.showEnergyPct,
+        model.clockSettings.showEnergy,
+        model.now.hour,
+        model.now.minute,
+        sleepContext,
+        wakeHour,
+        sleepDurationHours,
+        sleepEfficiency,
+        model.sleepDebt,
+        model.bathyphaseHour,
+        model.modelSettings
+    ) {
+        if (!model.clockSettings.showEnergyPct || !model.clockSettings.showEnergy) null
+        else {
+            val h = model.now.hour + model.now.minute / 60.0
+            awakeEnergyAtHour(h)?.let { (it.coerceIn(0.0, 1.0) * 100.0).roundToInt() }
+        }
+    }
+
     Box(
         modifier = modifier
             .onPointerEvent(PointerEventType.Move) { event ->
@@ -234,11 +324,11 @@ fun DesktopClockCanvas(
             )
 
             // 3. Sleep wedges (vibrant Android indigo-violet gradient at 0.85R), grogginess, wind-down, & sleep stage curve
-            if (settings.showSleep && activeSleep.isNotEmpty()) {
-                drawSleepWedges(center, radius, activeSleep, model.modelSettings.includeNaps, settings.showTotalBedtime, settings.showAwakeMoments)
+            if (parsedSleepWedges.isNotEmpty()) {
+                drawSleepWedges(center, radius, parsedSleepWedges)
             }
-            if (settings.showSleepStages && activeSleep.isNotEmpty()) {
-                drawSleepStageCurve(center, radius, activeSleep, model.modelSettings.includeNaps)
+            if (parsedSleepStages.isNotEmpty()) {
+                drawSleepStageCurve(center, radius, parsedSleepStages)
             }
             if (settings.showGrogginess && mainSleep != null) {
                 drawSleepTransitionWedge(
@@ -249,21 +339,14 @@ fun DesktopClockCanvas(
                     rampIn = false
                 )
             }
-            if (settings.showWindDown && mainSleep != null) {
-                var sleepStart = parseHour(mainSleep.startTime)
-                if (!settings.showTotalBedtime && sleepStart != null) {
-                    val endH = parseHour(mainSleep.endTime)
-                    if (endH != null) sleepStart = (endH - mainSleep.minutesAsleep / 60.0).mod(24.0)
-                }
-                if (sleepStart != null) {
-                    drawSleepTransitionWedge(
-                        center = center,
-                        radius = radius * 0.85f,
-                        startHour = (sleepStart - 1.5 + 24.0) % 24.0,
-                        durationHours = 1.5,
-                        rampIn = true
-                    )
-                }
+            if (settings.showWindDown && mainSleepWindDownStart != null) {
+                drawSleepTransitionWedge(
+                    center = center,
+                    radius = radius * 0.85f,
+                    startHour = mainSleepWindDownStart,
+                    durationHours = 1.5,
+                    rampIn = true
+                )
             }
 
             // 4. Synced Planned Task wedges (matching Android ClockRenderer.drawTaskWedges 1:1)
@@ -277,8 +360,8 @@ fun DesktopClockCanvas(
             }
 
             // 6. Energy Curve (Cyan -> Red-Orange along awake segments matching Android ClockRenderer 1:1)
-            if (settings.showEnergy) {
-                drawEnergyCurve(center, radius, settings.normalizeEnergy, sleepContext, ::awakeEnergyAtHour)
+            if (computedEnergyCurve != null) {
+                drawEnergyCurve(center, radius, settings.normalizeEnergy, computedEnergyCurve)
             }
 
             // 7. Dial bezel, ticks, and optional hour numbers
@@ -293,19 +376,15 @@ fun DesktopClockCanvas(
 
             // 8. Manual wake GMT bezel index tick (NOT a triangle)
             if (settings.showManualWake) {
-                val manualH = parseManualHour(model.modelSettings.manualWakeTime)
-                drawWakeIndicator(center, radius, manualH)
+                drawWakeIndicator(center, radius, manualWakeHour)
             }
 
             // 8.5 Only TWO inward phase triangles: Bathyphase (Cyan) and Acrophase (Red-Orange)
             if (settings.showBathyphase && model.bathyphaseHour != null) {
                 drawPhaseMarker(center, radius, model.bathyphaseHour, Color(ClockVisualStyle.BATHYPHASE_COLOR))
             }
-            if (settings.showAcrophase && settings.showEnergy) {
-                val acroHour = findAcrophaseHour(::awakeEnergyAtHour)
-                if (acroHour != null) {
-                    drawPhaseMarker(center, radius, acroHour, Color(ClockVisualStyle.ACROPHASE_COLOR))
-                }
+            if (acrophaseHour != null) {
+                drawPhaseMarker(center, radius, acrophaseHour, Color(ClockVisualStyle.ACROPHASE_COLOR))
             }
 
             // 9. Sun & Moon markers on outer celestial orbit (with optional Horizon Atmospheric Bloom)
@@ -338,32 +417,29 @@ fun DesktopClockCanvas(
             drawClockHand(center, radius, handAngleDeg, alpha = 1f)
 
             // 12.5 Optional current energy % near hand tip
-            if (settings.showEnergyPct && settings.showEnergy) {
-                val curVal = awakeEnergyAtHour(currentHour)
-                if (curVal != null) {
-                    val pct = (curVal.coerceIn(0.0, 1.0) * 100.0).roundToInt()
-                    val rad = Math.toRadians(handAngleDeg.toDouble())
-                    val tx = center.x + (radius * 0.68f * cos(rad)).toFloat()
-                    val ty = center.y + (radius * 0.68f * sin(rad)).toFloat()
-                    val layout = textMeasurer.measure(
-                        text = "$pct%",
-                        style = TextStyle(
-                            color = Color.White,
-                            fontSize = (radius * 0.11f).coerceIn(9f, 14f).sp,
-                            fontWeight = FontWeight.Bold
-                        )
+            if (currentEnergyPct != null) {
+                val pct = currentEnergyPct
+                val rad = Math.toRadians(handAngleDeg.toDouble())
+                val tx = center.x + (radius * 0.68f * cos(rad)).toFloat()
+                val ty = center.y + (radius * 0.68f * sin(rad)).toFloat()
+                val layout = textMeasurer.measure(
+                    text = "$pct%",
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = (radius * 0.11f).coerceIn(9f, 14f).sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    drawRoundRect(
-                        color = Color(0xB80E1422),
-                        topLeft = Offset(tx - layout.size.width / 2f - 4f, ty - layout.size.height / 2f - 2f),
-                        size = Size(layout.size.width + 8f, layout.size.height + 4f),
-                        cornerRadius = CornerRadius(6f, 6f)
-                    )
-                    drawText(
-                        textLayoutResult = layout,
-                        topLeft = Offset(tx - layout.size.width / 2f, ty - layout.size.height / 2f)
-                    )
-                }
+                )
+                drawRoundRect(
+                    color = Color(0xB80E1422),
+                    topLeft = Offset(tx - layout.size.width / 2f - 4f, ty - layout.size.height / 2f - 2f),
+                    size = Size(layout.size.width + 8f, layout.size.height + 4f),
+                    cornerRadius = CornerRadius(6f, 6f)
+                )
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(tx - layout.size.width / 2f, ty - layout.size.height / 2f)
+                )
             }
 
             // 13. Right-click phantom hand energy inspector
@@ -480,19 +556,33 @@ private fun DrawScope.drawNightShading(center: Offset, radius: Float, sunriseHou
     }
 }
 
-private fun DrawScope.drawSleepWedges(
-    center: Offset,
-    radius: Float,
+private data class ParsedSleepWedge(
+    val startDeg: Float,
+    val sweepDeg: Float,
+    val isMainSleep: Boolean,
+    val awakeArcs: List<com.example.a24_hr_clock.logic.AwakeArc>
+)
+
+private data class ParsedStageSample(
+    val cosRad: Float,
+    val sinRad: Float,
+    val fraction: Float,
+    val colorArgb: Int
+)
+
+private data class ComputedEnergyCurve(
+    val sampledSegments: List<List<Triple<Float, Float, Double>>>,
+    val eMin: Double,
+    val eMax: Double
+)
+
+private fun buildParsedSleepWedges(
     logs: List<SleepLogEntry>,
     includeNaps: Boolean,
     showTotalBedtime: Boolean,
     showAwakeMoments: Boolean
-) {
-    val rimR = radius * 0.85f
-    val topLeft = Offset(center.x - rimR, center.y - rimR)
-    val arcSize = Size(rimR * 2f, rimR * 2f)
-    val markers = mutableListOf<com.example.a24_hr_clock.logic.AwakeArc>()
-
+): List<ParsedSleepWedge> {
+    val result = mutableListOf<ParsedSleepWedge>()
     for (log in logs) {
         if (!includeNaps && !log.isMainSleep) continue
         var startH = parseHour(log.startTime) ?: continue
@@ -503,13 +593,91 @@ private fun DrawScope.drawSleepWedges(
         }
         val duration = ((endH - startH) + 24.0) % 24.0
         if (duration <= 0.05) continue
-
         val startDeg = ClockVisualStyle.hourToCanvasDegrees(startH)
         val sweepDeg = (duration * 15.0).toFloat()
+        val awakeArcs = if (showTotalBedtime && showAwakeMoments) {
+            log.awakePeriods?.let { AwakePeriods.arcs(startH, sweepDeg.toDouble(), it) }.orEmpty()
+        } else {
+            emptyList()
+        }
+        result += ParsedSleepWedge(startDeg, sweepDeg, log.isMainSleep, awakeArcs)
+    }
+    return result
+}
 
-        val c0 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_INNER else ClockVisualStyle.SLEEP_NAP_INNER).copy(alpha = 232f / 255f)
-        val c1 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_MID else ClockVisualStyle.SLEEP_NAP_MID).copy(alpha = 232f / 255f)
-        val c2 = Color(if (log.isMainSleep) ClockVisualStyle.SLEEP_MAIN_OUTER else ClockVisualStyle.SLEEP_NAP_OUTER).copy(alpha = 232f / 255f)
+private fun buildParsedSleepStages(
+    logs: List<SleepLogEntry>,
+    includeNaps: Boolean
+): List<List<ParsedStageSample>> {
+    val curves = mutableListOf<List<ParsedStageSample>>()
+    for (log in logs) {
+        if (!includeNaps && !log.isMainSleep) continue
+        val segs = log.stages ?: continue
+        val startDt = parseLocalDateTime(log.startTime) ?: continue
+        val endDt = parseLocalDateTime(log.endTime) ?: continue
+        val durSec = Duration.between(startDt, endDt).seconds.toInt()
+        if (durSec <= 0) continue
+        val startHour = startDt.hour + startDt.minute / 60.0 + startDt.second / 3600.0
+        val pts = SleepStages.curve(segs, durSec).map { p ->
+            val hour = startHour + p.offsetSec / 3600.0
+            val rad = Math.toRadians((hour - 18.0) * 15.0)
+            ParsedStageSample(
+                cosRad = cos(rad).toFloat(),
+                sinRad = sin(rad).toFloat(),
+                fraction = p.fraction.toFloat(),
+                colorArgb = ClockVisualStyle.stageColor(p.fraction)
+            )
+        }
+        if (pts.size >= 2) curves += pts
+    }
+    return curves
+}
+
+private fun computeEnergyCurveSamples(
+    sleepContext: SleepModelContext?,
+    awakeEnergyAtHour: (Double) -> Double?
+): ComputedEnergyCurve? {
+    val segments = if (sleepContext != null && sleepContext.available) {
+        EnergyCalculator.awakeClockSegments(sleepContext.allSleepIntervals)
+    } else {
+        listOf(com.example.a24_hr_clock.logic.AwakeClockSegment(0.0, 24.0))
+    }
+
+    val sampledSegments = segments.mapNotNull { seg ->
+        val length = seg.endHour - seg.startHour
+        if (length <= 1e-9) return@mapNotNull null
+        val pointCount = max(2, ceil(length / (24.0 / 144.0)).toInt() + 1)
+        val awakeEnd = Math.nextAfter(seg.endHour, seg.startHour)
+        val samples = mutableListOf<Triple<Float, Float, Double>>()
+        for (i in 0 until pointCount) {
+            val fraction = i.toDouble() / (pointCount - 1)
+            val hour = (seg.startHour + (awakeEnd - seg.startHour) * fraction).mod(24.0)
+            val energy = awakeEnergyAtHour(hour) ?: continue
+            val rad = Math.toRadians((hour - 18.0) * 15.0)
+            samples.add(Triple(cos(rad).toFloat(), sin(rad).toFloat(), energy))
+        }
+        samples.takeIf { it.size >= 2 }
+    }
+
+    val levels = sampledSegments.flatten().map { it.third }
+    val awakeRange = EnergyCalculator.awakeEnergyRange(levels) ?: return null
+    return ComputedEnergyCurve(sampledSegments, awakeRange.minimum, awakeRange.maximum)
+}
+
+private fun DrawScope.drawSleepWedges(
+    center: Offset,
+    radius: Float,
+    wedges: List<ParsedSleepWedge>
+) {
+    val rimR = radius * 0.85f
+    val topLeft = Offset(center.x - rimR, center.y - rimR)
+    val arcSize = Size(rimR * 2f, rimR * 2f)
+    val markers = mutableListOf<com.example.a24_hr_clock.logic.AwakeArc>()
+
+    for (wedge in wedges) {
+        val c0 = Color(if (wedge.isMainSleep) ClockVisualStyle.SLEEP_MAIN_INNER else ClockVisualStyle.SLEEP_NAP_INNER).copy(alpha = 232f / 255f)
+        val c1 = Color(if (wedge.isMainSleep) ClockVisualStyle.SLEEP_MAIN_MID else ClockVisualStyle.SLEEP_NAP_MID).copy(alpha = 232f / 255f)
+        val c2 = Color(if (wedge.isMainSleep) ClockVisualStyle.SLEEP_MAIN_OUTER else ClockVisualStyle.SLEEP_NAP_OUTER).copy(alpha = 232f / 255f)
 
         drawArc(
             brush = Brush.radialGradient(
@@ -519,26 +687,24 @@ private fun DrawScope.drawSleepWedges(
                 center = center,
                 radius = rimR
             ),
-            startAngle = startDeg,
-            sweepAngle = sweepDeg,
+            startAngle = wedge.startDeg,
+            sweepAngle = wedge.sweepDeg,
             useCenter = true,
             topLeft = topLeft,
             size = arcSize
         )
         drawArc(
             color = Color(ClockVisualStyle.SLEEP_RIM_HIGHLIGHT).copy(alpha = 90f / 255f),
-            startAngle = startDeg,
-            sweepAngle = sweepDeg,
+            startAngle = wedge.startDeg,
+            sweepAngle = wedge.sweepDeg,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
             style = Stroke(width = max(1.5f, radius * 0.008f))
         )
 
-        if (showTotalBedtime && showAwakeMoments) {
-            log.awakePeriods?.let {
-                markers += AwakePeriods.arcs(startH, sweepDeg.toDouble(), it)
-            }
+        if (wedge.awakeArcs.isNotEmpty()) {
+            markers += wedge.awakeArcs
         }
     }
 
@@ -570,27 +736,17 @@ private fun DrawScope.drawSleepWedges(
 private fun DrawScope.drawSleepStageCurve(
     center: Offset,
     radius: Float,
-    logs: List<SleepLogEntry>,
-    includeNaps: Boolean
+    curves: List<List<ParsedStageSample>>
 ) {
     val strokeW = max(2.5f, radius * 0.018f)
-    for (log in logs) {
-        if (!includeNaps && !log.isMainSleep) continue
-        val segs = log.stages ?: continue
-        val startDt = parseLocalDateTime(log.startTime) ?: continue
-        val endDt = parseLocalDateTime(log.endTime) ?: continue
-        val durSec = Duration.between(startDt, endDt).seconds.toInt()
-        if (durSec <= 0) continue
-        val startHour = startDt.hour + startDt.minute / 60.0 + startDt.second / 3600.0
+    for (pts in curves) {
         var prev: Offset? = null
-        for (p in SleepStages.curve(segs, durSec)) {
-            val hour = startHour + p.offsetSec / 3600.0
-            val rad = Math.toRadians((hour - 18.0) * 15.0)
-            val r = (radius * p.fraction).toFloat()
-            val cur = Offset(center.x + r * cos(rad).toFloat(), center.y + r * sin(rad).toFloat())
+        for (p in pts) {
+            val r = radius * p.fraction
+            val cur = Offset(center.x + r * p.cosRad, center.y + r * p.sinRad)
             prev?.let { last ->
                 drawLine(
-                    color = Color(ClockVisualStyle.stageColor(p.fraction)),
+                    color = Color(p.colorArgb),
                     start = last,
                     end = cur,
                     strokeWidth = strokeW,
@@ -803,49 +959,24 @@ private fun DrawScope.drawEnergyCurve(
     center: Offset,
     radius: Float,
     normalize: Boolean,
-    sleepContext: SleepModelContext?,
-    awakeEnergyAtHour: (Double) -> Double?
+    curve: ComputedEnergyCurve
 ) {
-    val segments = if (sleepContext != null && sleepContext.available) {
-        EnergyCalculator.awakeClockSegments(sleepContext.allSleepIntervals)
-    } else {
-        listOf(com.example.a24_hr_clock.logic.AwakeClockSegment(0.0, 24.0))
-    }
-
-    val sampledSegments = segments.mapNotNull { seg ->
-        val length = seg.endHour - seg.startHour
-        if (length <= 1e-9) return@mapNotNull null
-        val pointCount = max(2, ceil(length / (24.0 / 144.0)).toInt() + 1)
-        val awakeEnd = Math.nextAfter(seg.endHour, seg.startHour)
-        val samples = mutableListOf<Pair<Double, Double>>()
-        for (i in 0 until pointCount) {
-            val fraction = i.toDouble() / (pointCount - 1)
-            val hour = (seg.startHour + (awakeEnd - seg.startHour) * fraction).mod(24.0)
-            val energy = awakeEnergyAtHour(hour) ?: continue
-            samples.add(hour to energy)
-        }
-        samples.takeIf { it.size >= 2 }
-    }
-
-    val levels = sampledSegments.flatten().map { it.second }
-    val awakeRange = EnergyCalculator.awakeEnergyRange(levels) ?: return
-    val eMin = awakeRange.minimum
-    val eMax = awakeRange.maximum
+    val eMin = curve.eMin
+    val eMax = curve.eMax
     val eRange = eMax - eMin
 
     val coreWidth = max(3.0f, radius * 0.022f)
     val backingWidth = coreWidth + max(2.5f, radius * 0.012f)
 
-    val screenSegments = sampledSegments.map { samples ->
-        samples.map { (hour, energy) ->
+    val screenSegments = curve.sampledSegments.map { samples ->
+        samples.map { (cosR, sinR, energy) ->
             val currentR = if (normalize && eRange > 0.01) {
                 (0.10 + 0.80 * ((energy - eMin) / eRange)) * radius
             } else {
                 energy.coerceIn(0.0, 1.0) * (radius * 0.95)
             }
-            val rad = Math.toRadians((hour - 18.0) * 15.0)
-            val px = center.x + currentR.toFloat() * cos(rad).toFloat()
-            val py = center.y + currentR.toFloat() * sin(rad).toFloat()
+            val px = center.x + currentR.toFloat() * cosR
+            val py = center.y + currentR.toFloat() * sinR
             Triple(px, py, energy)
         }
     }

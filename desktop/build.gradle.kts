@@ -29,8 +29,8 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
+    implementation(libs.jna)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
@@ -40,6 +40,21 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.example.a24_hr_clock.desktop.MainKt"
+
+        // Low-RAM, zero-GPU, low-JIT-overhead profile for an always-on desktop clock widget.
+        jvmArgs += listOf(
+            "-Xms16m",
+            "-Xmx96m",
+            "-XX:+UseSerialGC",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=20",
+            "-XX:MaxMetaspaceSize=64m",
+            "-XX:TieredStopAtLevel=1",
+            "-XX:ReservedCodeCacheSize=24m",
+            "-Dsun.java2d.d3d=false",
+            "-Dsun.java2d.opengl=false",
+            "-Dskiko.renderApi=SOFTWARE_FAST"
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)

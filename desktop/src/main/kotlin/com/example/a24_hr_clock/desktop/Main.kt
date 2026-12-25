@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +75,18 @@ fun main() {
     val singleInstance = DesktopSingleInstance.tryAcquireOrActivate(DesktopConfigStore.defaultConfigDir())
         ?: return
     Runtime.getRuntime().addShutdownHook(Thread { singleInstance.close() })
+
+    // Opt out of 1 ms OS timer resolution contention on Windows 11 and disable GPU context creation.
+    DesktopWindowsPower.enableIgnoreTimerResolution()
+    if (System.getProperty("sun.java2d.d3d").isNullOrBlank()) {
+        System.setProperty("sun.java2d.d3d", "false")
+    }
+    if (System.getProperty("sun.java2d.opengl").isNullOrBlank()) {
+        System.setProperty("sun.java2d.opengl", "false")
+    }
+    if (System.getProperty("skiko.renderApi").isNullOrBlank()) {
+        System.setProperty("skiko.renderApi", "SOFTWARE_FAST")
+    }
 
     application {
     val store = remember { DesktopConfigStore() }
@@ -142,12 +149,18 @@ fun main() {
         }
     }
 
-    // 1-second tick when bedtime countdown is shown, 5-second smooth clock tick otherwise
-    LaunchedEffect(prefs.clockSettings.showBedtimeCountdown) {
+    // 30-second dial tick: a 24-hour hand moves only ~0.125° (~0.3 px at 300 px) in 30 s,
+    // staying sub-pixel smooth up to 960 px while cutting idle redraws 6x (30x with countdown).
+    LaunchedEffect(Unit) {
         while (true) {
+            delay(30_000L)
             now = ZonedDateTime.now()
-            delay(if (prefs.clockSettings.showBedtimeCountdown) 1_000L else 5_000L)
         }
+    }
+
+    // Drive minute-accurate calendar event windowing from the main clock tick instead of a separate timer.
+    LaunchedEffect(now.hour, now.minute) {
+        syncManager.recomputeWindow()
     }
 
     val celestialManager = remember(prefs.latitude, prefs.longitude) {
@@ -462,27 +475,27 @@ fun main() {
                             horizontalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             IconButton(onClick = { syncManager.syncNow() }, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Sync Now", tint = Color(0xFF55D6BE), modifier = Modifier.size(15.dp))
+                                Icon(DesktopIcons.Refresh, contentDescription = "Sync Now", tint = Color(0xFF55D6BE), modifier = Modifier.size(15.dp))
                             }
                             IconButton(
                                 onClick = { persistPrefs(prefs.copy(alwaysOnTop = !prefs.alwaysOnTop)) },
                                 modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.PushPin,
+                                    DesktopIcons.PushPin,
                                     contentDescription = "Pin Always on Top",
                                     tint = if (prefs.alwaysOnTop) Color(0xFFFF9F1C) else Color(0xFF9CA6B5),
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
                             IconButton(onClick = { isSettingsOpen = true }, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFF3F5F7), modifier = Modifier.size(15.dp))
+                                Icon(DesktopIcons.Settings, contentDescription = "Settings", tint = Color(0xFFF3F5F7), modifier = Modifier.size(15.dp))
                             }
                             IconButton(onClick = {
                                 singleInstance.close()
                                 exitApplication()
                             }, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Exit", tint = Color(0xFFFF7B83), modifier = Modifier.size(15.dp))
+                                Icon(DesktopIcons.Close, contentDescription = "Exit", tint = Color(0xFFFF7B83), modifier = Modifier.size(15.dp))
                             }
                         }
                     }
@@ -493,7 +506,6 @@ fun main() {
 
     if (isClockVisible && prefs.clockSettings.showBedtimeCountdown) {
         BedtimeCountdownWindow(
-            now = now,
             bedtimeGoalHours = prefs.modelSettings.bedtimeGoal,
             manualWakeTime = prefs.modelSettings.manualWakeTime,
             alwaysOnTop = prefs.alwaysOnTop,

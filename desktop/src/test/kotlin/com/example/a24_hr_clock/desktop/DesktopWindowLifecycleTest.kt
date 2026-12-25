@@ -122,4 +122,23 @@ class DesktopWindowLifecycleTest {
             assertTrue("Primary instance should receive SHOW activation signal", activated.await(3, TimeUnit.SECONDS))
         }
     }
+
+    @Test
+    fun windowsPowerHelperInvokesSafelyAndDetectsDuplicateMutex() {
+        // Must never throw on any OS; returns true on Windows 11, false elsewhere.
+        DesktopWindowsPower.enableIgnoreTimerResolution()
+
+        if (DesktopWindowsPower.isWindows()) {
+            val name = DesktopSingleInstance.mutexNameFor(tempFolder.root.toPath())
+            val first = DesktopWindowsPower.tryAcquireWindowsMutex(name)
+            assertTrue("First mutex acquire should succeed, got $first", first is WindowsMutexResult.Acquired)
+            (first as WindowsMutexResult.Acquired).handle.use {
+                val second = DesktopWindowsPower.tryAcquireWindowsMutex(name)
+                assertEquals(WindowsMutexResult.AlreadyExists, second)
+            }
+            val third = DesktopWindowsPower.tryAcquireWindowsMutex(name)
+            assertTrue("Mutex should be re-acquirable after close, got $third", third is WindowsMutexResult.Acquired)
+            (third as WindowsMutexResult.Acquired).handle.close()
+        }
+    }
 }

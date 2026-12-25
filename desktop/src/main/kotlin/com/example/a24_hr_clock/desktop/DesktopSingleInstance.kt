@@ -10,15 +10,18 @@ import java.nio.channels.FileLock
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Ensures only one desktop clock instance runs per config directory.
- * When a second launch occurs (e.g., user clicks the taskbar shortcut while Startup already
- * launched the widget), it signals the existing instance over loopback to show/raise its window
- * and exits cleanly instead of spawning a duplicate tray icon and process.
+ * On Windows, acquires an atomic kernel Named Mutex first (auto-released on crash) before
+ * taking the cross-platform FileLock. When a second launch occurs, it signals the existing
+ * instance over loopback to show/raise its window and exits cleanly instead of spawning
+ * a duplicate JVM process.
  */
 class DesktopSingleInstance private constructor(
+    private val windowsMutex: Closeable?,
     private val channel: FileChannel?,
     private val lock: FileLock?,
     private val serverSocket: ServerSocket?,
@@ -34,6 +37,7 @@ class DesktopSingleInstance private constructor(
         runCatching { serverSocket?.close() }
         runCatching { lock?.release() }
         runCatching { channel?.close() }
+        runCatching { windowsMutex?.close() }
     }
 
     companion object {
@@ -44,25 +48,50 @@ class DesktopSingleInstance private constructor(
         /**
          * Attempts to claim the single-instance lock for [configDir].
          * Returns a [DesktopSingleInstance] handle if this process is the primary instance,
-         * or `null` if an existing primary instance was successfully signaled to come to front.
+         * or `null` if an existing primary instance was detected and signaled to come to front.
          */
         fun tryAcquireOrActivate(configDir: Path): DesktopSingleInstance? {
             runCatching { Files.createDirectories(configDir) }
             val lockPath = configDir.resolve(LOCK_FILE)
             val portPath = configDir.resolve(PORT_FILE)
 
-            val channel = runCatching {
-                FileChannel.open(
-                    lockPath,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE
-                )
-            }.getOrNull() ?: return DesktopSingleInstance(null, null, null, AtomicReference(null))
+            // 1. Atomic Windows kernel mutex (prevents startup races & stale locks after crashes).
+            val mutexHandle: Closeable? = when (val res = DesktopWindowsPower.tryAcquireWindowsMutex(mutexNameFor(configDir))) {
+                is WindowsMutexResult.AlreadyExists -> {
+                    signalExistingInstanceWithRetry(portPath)
+                    return null
+                }
+                is WindowsMutexResult.Acquired -> res.handle
+                WindowsMutexResult.Unavailable -> null
+            }
+
+            // 2. Cross-platform FileLock (with brief retry; fail-closed if another instance responds).
+            var channel: FileChannel? = null
+            for (attempt in 0 until 3) {
+                channel = runCatching {
+                    FileChannel.open(
+                        lockPath,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.WRITE
+                    )
+                }.getOrNull()
+                if (channel != null) break
+                runCatching { Thread.sleep(50L) }
+            }
+
+            if (channel == null) {
+                if (signalExistingInstanceWithRetry(portPath)) {
+                    runCatching { mutexHandle?.close() }
+                    return null
+                }
+                return DesktopSingleInstance(mutexHandle, null, null, null, AtomicReference(null))
+            }
 
             val lock = runCatching { channel.tryLock() }.getOrNull()
             if (lock == null) {
                 runCatching { channel.close() }
-                signalExistingInstance(portPath)
+                runCatching { mutexHandle?.close() }
+                signalExistingInstanceWithRetry(portPath)
                 return null
             }
 
@@ -90,7 +119,23 @@ class DesktopSingleInstance private constructor(
                 }
             }.getOrNull()
 
-            return DesktopSingleInstance(channel, lock, server, callbackRef)
+            return DesktopSingleInstance(mutexHandle, channel, lock, server, callbackRef)
+        }
+
+        internal fun mutexNameFor(configDir: Path): String {
+            val normalized = runCatching { configDir.toAbsolutePath().normalize().toString().lowercase() }
+                .getOrElse { configDir.toString().lowercase() }
+            val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
+            val hex = digest.take(8).joinToString("") { "%02x".format(it) }
+            return "Local\\24HourClock_$hex"
+        }
+
+        private fun signalExistingInstanceWithRetry(portPath: Path): Boolean {
+            for (attempt in 0 until 5) {
+                if (signalExistingInstance(portPath)) return true
+                if (attempt < 4) runCatching { Thread.sleep(100L) }
+            }
+            return false
         }
 
         private fun signalExistingInstance(portPath: Path): Boolean {

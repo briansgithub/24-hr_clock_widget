@@ -20,13 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Opacity
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -146,7 +139,7 @@ private fun DisplayTab(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
             modifier = Modifier.height(28.dp)
         ) {
-            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(13.dp))
+            Icon(DesktopIcons.Refresh, contentDescription = null, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
             Text("Reset Defaults", fontSize = 11.sp)
         }
@@ -187,7 +180,7 @@ private fun DisplayTab(
             Spacer(Modifier.width(8.dp))
             Text(groupLabel, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Icon(
-                imageVector = if (sleepGroupExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                imageVector = if (sleepGroupExpanded) DesktopIcons.ExpandLess else DesktopIcons.ExpandMore,
                 contentDescription = if (sleepGroupExpanded) "Collapse sleep layers" else "Expand sleep layers",
                 tint = TextMuted,
                 modifier = Modifier.size(16.dp)
@@ -273,7 +266,7 @@ private fun DisplayTab(
             checked = prefs.alwaysOnTop,
             icon = {
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.PushPin, contentDescription = null, tint = Color(0xFFFF9F1C), modifier = Modifier.size(18.dp))
+                    Icon(DesktopIcons.PushPin, contentDescription = null, tint = Color(0xFFFF9F1C), modifier = Modifier.size(18.dp))
                 }
             }
         ) {
@@ -284,7 +277,7 @@ private fun DisplayTab(
             checked = prefs.idleTransparent,
             icon = {
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Opacity, contentDescription = null, tint = AccentTeal, modifier = Modifier.size(18.dp))
+                    Icon(DesktopIcons.Opacity, contentDescription = null, tint = AccentTeal, modifier = Modifier.size(18.dp))
                 }
             }
         ) {
@@ -295,7 +288,7 @@ private fun DisplayTab(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
             Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.AspectRatio, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                Icon(DesktopIcons.AspectRatio, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(8.dp))
             Text("Size ${prefs.windowSize}px", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.width(74.dp))
